@@ -1,29 +1,39 @@
-# Weekly update pull requests. Minor and patch updates of one ecosystem arrive
-# together, so there is one pull request to review, not twenty.
+# Batch routine updates into a weekly review window. Dependabot security
+# updates do not use the cooldown or the routine PR limit.
 version: 2
 updates:
   - package-ecosystem: gomod
     directory: /
-    schedule: {interval: weekly}
+    schedule: {interval: weekly, day: monday, time: '09:00', timezone: Europe/Berlin}
+    cooldown: {default-days: 7, semver-major-days: 30, semver-minor-days: 7, semver-patch-days: 7}
+    open-pull-requests-limit: 1
     commit-message: {prefix: chore, include: scope}
     groups:
       go: {update-types: [minor, patch]}
   - package-ecosystem: npm
     directory: /web
-    schedule: {interval: weekly}
+    schedule: {interval: weekly, day: monday, time: '09:00', timezone: Europe/Berlin}
+    cooldown: {default-days: 7, semver-major-days: 30, semver-minor-days: 7, semver-patch-days: 7}
+    open-pull-requests-limit: 1
     commit-message: {prefix: chore, include: scope}
     groups:
       web: {update-types: [minor, patch]}
   - package-ecosystem: github-actions
     directory: /
-    schedule: {interval: weekly}
+    schedule: {interval: weekly, day: monday, time: '09:00', timezone: Europe/Berlin}
+    cooldown: {default-days: 7, semver-major-days: 30, semver-minor-days: 7, semver-patch-days: 7}
+    open-pull-requests-limit: 1
     commit-message: {prefix: chore, include: scope}
     groups:
       actions: {patterns: ["*"]}
   - package-ecosystem: docker
     directories: [/, /images/linux, /images/node, /images/sandbox-host, /images/terminal]
-    schedule: {interval: weekly}
+    schedule: {interval: weekly, day: monday, time: '09:00', timezone: Europe/Berlin}
+    cooldown: {default-days: 7, semver-major-days: 30, semver-minor-days: 7, semver-patch-days: 7}
+    open-pull-requests-limit: 1
     commit-message: {prefix: chore, include: scope}
+    groups:
+      docker-images: {patterns: ['*'], update-types: [minor, patch]}
     ignore:
       # The Go version of the build image follows go.mod, which CI tests with.
       # A new Go release is a deliberate change of both, not of the image alone.
@@ -31,5 +41,9 @@ updates:
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
   - package-ecosystem: npm
     directory: /tools/semantic-release
-    schedule: {interval: weekly}
+    schedule: {interval: weekly, day: monday, time: '09:00', timezone: Europe/Berlin}
+    cooldown: {default-days: 7, semver-major-days: 30, semver-minor-days: 7, semver-patch-days: 7}
+    open-pull-requests-limit: 1
     commit-message: {prefix: chore, include: scope}
+    groups:
+      release-tooling: {update-types: [minor, patch]}
