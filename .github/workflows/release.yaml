@@ -1,7 +1,11 @@
 name: release
 on:
-  push:
-    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Exact commit associated with the approved stable tag
+        required: true
+        type: string
 
 # Nothing is granted here. Each job asks for what it publishes, and for
 # id-token where it signs: the short-lived certificate of a keyless signature
@@ -9,10 +13,33 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
+  verify-tag:
+    name: Verify the approved tag
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require a stable tag and the approved SHA
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" =~ ^refs/tags/v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          [[ "$EXPECTED_SHA" =~ ^[a-f0-9]{40}$ && "$GITHUB_SHA" == "$EXPECTED_SHA" ]]
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require a commit from main
+        run: git merge-base --is-ancestor HEAD origin/main
+
   # Nothing is published from a commit that does not build, lint and test. The
   # questions were proven when the commit reached main, and are again every night.
   ci:
+    needs: [verify-tag]
     uses: ./.github/workflows/ci.yaml
     with: {content: false}
     permissions:
