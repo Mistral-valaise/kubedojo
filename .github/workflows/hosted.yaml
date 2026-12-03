@@ -13,6 +13,7 @@ on:
       - deploy/**
       - internal/k8shost/**
       - internal/session/**
+      - cmd/kubedojo/doctor*.go
       - images/sandbox-host/**
       - test/e2e/**
       - Dockerfile

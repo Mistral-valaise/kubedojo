@@ -356,12 +356,12 @@ func contextFlag(c string) string {
 	return "--context " + c
 }
 
-// checkNetworkPolicy proves that the CNI enforces NetworkPolicies: a Pod that
-// a policy isolates must not be reachable. It creates two Pods and a policy
-// and removes them again.
+// checkNetworkPolicy proves that traffic works before a deny policy and is
+// blocked after the CNI has had time to reconcile it. An inconclusive deep
+// check is a failure, not evidence that the cluster is safe.
 func checkNetworkPolicy(ctx context.Context, k kube, namespace string) []finding {
 	id := fmt.Sprintf("kubedojo-preflight-%04d", rand.IntN(10000))
-	manifest := fmt.Sprintf(`
+	pods := fmt.Sprintf(`
 apiVersion: v1
 kind: Pod
 metadata: {name: %[1]s-target, namespace: %[2]s, labels: {kubedojo.dev/preflight: %[1]s}}
@@ -369,6 +369,14 @@ spec:
   terminationGracePeriodSeconds: 0
   containers: [{name: target, image: busybox:1.37, command: [sh, -c, "while true; do echo ok | nc -l -p 2375; done"]}]
 ---
+apiVersion: v1
+kind: Pod
+metadata: {name: %[1]s-client, namespace: %[2]s}
+spec:
+  terminationGracePeriodSeconds: 0
+  containers: [{name: client, image: busybox:1.37, command: [sleep, "600"]}]
+`, id, namespace)
+	policy := fmt.Sprintf(`
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata: {name: %[1]s, namespace: %[2]s}
@@ -382,37 +390,106 @@ spec:
 			return "", err
 		}
 		defer os.Remove(f.Name())
-		_, _ = f.WriteString(m)
-		f.Close()
+		_, writeErr := f.WriteString(m)
+		closeErr := f.Close()
+		if writeErr != nil {
+			return "", writeErr
+		}
+		if closeErr != nil {
+			return "", closeErr
+		}
 		return k.kubectl(ctx, "apply", "-f", f.Name())
 	}
 	cleanup := func() {
 		c, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
-		_, _ = kube{k.run, k.context}.kubectl(c, "-n", namespace, "delete", "pod", id+"-target", id+"-client", "--ignore-not-found", "--wait=false")
-		_, _ = kube{k.run, k.context}.kubectl(c, "-n", namespace, "delete", "networkpolicy", id, "--ignore-not-found")
+		_, _ = k.kubectl(c, "-n", namespace, "delete", "pod", id+"-target", id+"-client", "--ignore-not-found", "--wait=false")
+		_, _ = k.kubectl(c, "-n", namespace, "delete", "networkpolicy", id, "--ignore-not-found")
 	}
 	defer cleanup()
-	if o, err := apply(manifest); err != nil {
-		return []finding{{"warn", "could not test NetworkPolicy enforcement: " + lastLineOf(o, err)}}
+	inconclusive := func(message string) []finding {
+		return []finding{{"fail", "could not verify NetworkPolicy enforcement: " + message}}
 	}
-	if o, err := k.kubectl(ctx, "-n", namespace, "wait", "--for=condition=Ready", "pod/"+id+"-target", "--timeout=120s"); err != nil {
-		return []finding{{"warn", "could not test NetworkPolicy enforcement, the probe Pod did not start: " + lastLineOf(o, err)}}
+	if o, err := apply(pods); err != nil {
+		return inconclusive(lastLineOf(o, err))
 	}
-	ip, _ := k.kubectl(ctx, "-n", namespace, "get", "pod", id+"-target", "-o", "jsonpath={.status.podIP}")
-	// A policy takes a moment to reach the nodes.
-	time.Sleep(5 * time.Second)
-	o, _ := k.kubectl(ctx, "-n", namespace, "run", id+"-client", "--image=busybox:1.37", "--restart=Never", "--rm", "-i", "--quiet",
-		"--command", "--", "sh", "-c", fmt.Sprintf("nc -w 5 %s 2375 </dev/null | grep -q ok && echo REACHED || echo blocked", strings.TrimSpace(ip)))
-	switch {
-	case strings.Contains(o, "blocked"):
-		return []finding{{"ok", "the CNI enforces NetworkPolicies: an isolated Pod could not be reached"}}
-	case strings.Contains(o, "REACHED"):
-		return []finding{{"fail", "the CNI does NOT enforce NetworkPolicies: a Pod that a policy isolates was reached. " +
-			"The Docker port of every sandbox would be open to every Pod in the cluster. Do not run kubedojo here until the CNI enforces policies " +
-			"(k3s: do not start it with --disable-network-policy)"}}
+	if o, err := k.kubectl(ctx, "-n", namespace, "wait", "--for=condition=Ready", "pod/"+id+"-target", "pod/"+id+"-client", "--timeout=120s"); err != nil {
+		return inconclusive(lastLineOf(o, err))
 	}
-	return []finding{{"warn", "could not test NetworkPolicy enforcement: " + lastLineOf(o, fmt.Errorf("no answer from the probe"))}}
+	ip, err := k.kubectl(ctx, "-n", namespace, "get", "pod", id+"-target", "-o", "jsonpath={.status.podIP}")
+	if err != nil {
+		return inconclusive(lastLineOf(ip, err))
+	}
+	addr, err := netip.ParseAddr(strings.TrimSpace(ip))
+	if err != nil {
+		return inconclusive("probe target has no valid Pod IP")
+	}
+	probe := func(c context.Context) (bool, error) {
+		o, err := k.kubectl(c, "-n", namespace, "exec", id+"-client", "--", "sh", "-c",
+			fmt.Sprintf("nc -w 3 %s 2375 </dev/null | grep -qx ok && echo REACHED || echo blocked", addr))
+		return networkProbeResult(o, err)
+	}
+	if err := waitNetworkProbe(ctx, probe, true, 1, 15*time.Second); err != nil {
+		return inconclusive("positive control failed before applying the deny policy: " + err.Error())
+	}
+	if o, err := apply(policy); err != nil {
+		return inconclusive(lastLineOf(o, err))
+	}
+	if err := waitNetworkProbe(ctx, probe, false, 2, 45*time.Second); err != nil {
+		return []finding{{"fail", "NetworkPolicy isolation was not verified after applying the deny policy: " + err.Error() +
+			". Do not run kubedojo here until the CNI enforces policies (k3s: do not start it with --disable-network-policy)"}}
+	}
+	// A second positive control detects a broken target or client that would
+	// otherwise look exactly like successful isolation.
+	if o, err := k.kubectl(ctx, "-n", namespace, "delete", "networkpolicy", id, "--ignore-not-found"); err != nil {
+		return inconclusive(lastLineOf(o, err))
+	}
+	if err := waitNetworkProbe(ctx, probe, true, 1, 45*time.Second); err != nil {
+		return inconclusive("positive control failed after removing the deny policy: " + err.Error())
+	}
+	return []finding{{"ok", "the CNI enforces NetworkPolicies: connectivity returned only after removing the deny policy"}}
+}
+
+// Interpret only a successful kubectl exec with an exact result marker.
+func networkProbeResult(output string, err error) (bool, error) {
+	if err != nil {
+		return false, fmt.Errorf("probe execution failed: %s", lastLineOf(output, err))
+	}
+	switch strings.TrimSpace(output) {
+	case "REACHED":
+		return true, nil
+	case "blocked":
+		return false, nil
+	default:
+		return false, fmt.Errorf("unexpected probe output: %q", output)
+	}
+}
+
+// Require consecutive observations, and never retry an execution error as a
+// successful denial. Bound reconciliation time even if the CNI never converges.
+func waitNetworkProbe(ctx context.Context, probe func(context.Context) (bool, error), want bool, consecutive int, timeout time.Duration) error {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	matches := 0
+	for {
+		reached, err := probe(ctx)
+		if err != nil {
+			return err
+		}
+		if reached == want {
+			matches++
+			if matches == consecutive {
+				return nil
+			}
+		} else {
+			matches = 0
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("expected reachable=%t, last reachable=%t: %w", want, reached, ctx.Err())
+		case <-time.After(time.Second):
+		}
+	}
 }
 
 // doctorKubernetes checks a cluster before kubedojo is installed into it.

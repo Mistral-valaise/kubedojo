@@ -41,7 +41,11 @@ cleanup() {
     step "diagnostics"
     kubectl -n $NS get pods,pvc,ingress,networkpolicy -o wide 2>&1 | tail -30 || true
     kubectl -n $NS get events --sort-by=.lastTimestamp 2>&1 | tail -25 || true
-    kubectl -n $NS logs deploy/kubedojo -c kubedojo --tail=40 2>&1 || true
+    kubectl -n kube-system get pods -o wide 2>&1 || true
+    docker logs --tail 150 "k3d-$CLUSTER-server-0" 2>&1 || true
+    if kubectl -n "$NS" get deploy kubedojo >/dev/null 2>&1; then
+      kubectl -n "$NS" logs deploy/kubedojo -c kubedojo --tail=40 2>&1 || true
+    fi
   fi
   if [ "${KEEP:-}" != "1" ]; then
     k3d cluster delete "$CLUSTER" >/dev/null 2>&1 || true
@@ -76,7 +80,7 @@ kubectl create namespace $NS >/dev/null
 kubectl label namespace $NS pod-security.kubernetes.io/enforce=privileged >/dev/null
 
 step "preflight: is this cluster fit for kubedojo?"
-./bin/kubedojo doctor --kubernetes --namespace $NS --max-sessions 2 --sandbox-arch "$ARCH" --deep
+./bin/kubedojo doctor --kubernetes --namespace $NS --max-sessions 2 --sandbox-arch "$ARCH" --deep 2>&1 | tee "$REPORT"
 
 step "helm lint, template, install --wait"
 helm lint "${chart[@]}" >/dev/null
@@ -123,7 +127,7 @@ sleep 150
   kubectl -n $NS top pods --no-headers | sed 's/^/  /'
   echo "node:"
   kubectl top nodes --no-headers | sed 's/^/  /'
-} | tee "$REPORT"
+} | tee -a "$REPORT"
 # The limits must cover the clusters: the nodes of a cluster live below the Pod's cgroup.
 pod=$(kubectl -n $NS get pod -l app.kubernetes.io/component=sandbox -o name | head -1)
 kubectl -n $NS exec "$pod" -- sh -c 'c=$(docker ps -q | head -1); cat /proc/$(docker inspect -f "{{.State.Pid}}" $c)/cgroup' | grep -q kubepods \

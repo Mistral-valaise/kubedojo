@@ -88,6 +88,9 @@ jobs:
           context: .
           load: true
           tags: kubedojo/server:trivy
+          pull: true
+          # Refresh OS packages even when the shared build cache is warm.
+          no-cache-filters: runtime
           # Written by hosted.yaml.
           cache-from: type=gha,scope=server
       - name: Report
