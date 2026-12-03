@@ -60,3 +60,9 @@ Keep pull requests focused, describe what you verified, and mention anything you
 - A question that is wrong, unclear or graded unfairly: open a *Question problem* issue.
 - A bug in the platform: open a *Bug report*.
 - A security problem: see [SECURITY.md](SECURITY.md) — please do not open a public issue.
+
+## Commit messages and releases
+
+Use [Conventional Commits](https://www.conventionalcommits.org/) for commit
+subjects and pull request titles. See [the release runbook](docs/releases.md)
+for examples, how to approve a release, and recovery after a failed publish.
