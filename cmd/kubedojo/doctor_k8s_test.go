@@ -1,9 +1,12 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 )
 
 func nodes(t *testing.T, js string) nodeList {
@@ -104,5 +107,40 @@ func TestNodesWithPublicAddresses(t *testing.T) {
 	}
 	if warn := texts(checkNodes(nodes(t, oneNode), podList{}, defaults), "warn"); strings.Contains(warn, "extraExceptCIDRs") {
 		t.Errorf("a private node address is reported: %s", warn)
+	}
+}
+
+func TestNetworkProbeResult(t *testing.T) {
+	for _, tc := range []struct {
+		name, output string
+		execErr      error
+		want, failed bool
+	}{
+		{"reachable", "REACHED\n", nil, true, false},
+		{"blocked", "blocked", nil, false, false},
+		{"ambiguous", "REACHED\nblocked", nil, false, true},
+		{"empty", "", nil, false, true},
+		{"exec failed", "blocked", errors.New("exec failed"), false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := networkProbeResult(tc.output, tc.execErr)
+			if got != tc.want || (err != nil) != tc.failed {
+				t.Fatalf("got (%t, %v), want (%t, failure=%t)", got, err, tc.want, tc.failed)
+			}
+		})
+	}
+}
+
+func TestWaitNetworkProbe(t *testing.T) {
+	reachable := func(context.Context) (bool, error) { return true, nil }
+	if err := waitNetworkProbe(context.Background(), reachable, true, 1, time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if err := waitNetworkProbe(context.Background(), reachable, false, 2, time.Millisecond); err == nil {
+		t.Fatal("reachable target was accepted as isolated")
+	}
+	broken := func(context.Context) (bool, error) { return false, errors.New("exec failed") }
+	if err := waitNetworkProbe(context.Background(), broken, false, 1, time.Second); err == nil {
+		t.Fatal("execution failure was accepted as isolation")
 	}
 }
