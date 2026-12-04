@@ -21,7 +21,7 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule: {interval: weekly, day: monday, time: '09:00', timezone: Europe/Berlin}
-    cooldown: {default-days: 7, semver-major-days: 30, semver-minor-days: 7, semver-patch-days: 7}
+    cooldown: {default-days: 7}
     open-pull-requests-limit: 1
     commit-message: {prefix: chore, include: scope}
     groups:
@@ -29,7 +29,7 @@ updates:
   - package-ecosystem: docker
     directories: [/, /images/linux, /images/node, /images/sandbox-host, /images/terminal]
     schedule: {interval: weekly, day: monday, time: '09:00', timezone: Europe/Berlin}
-    cooldown: {default-days: 7, semver-major-days: 30, semver-minor-days: 7, semver-patch-days: 7}
+    cooldown: {default-days: 7}
     open-pull-requests-limit: 1
     commit-message: {prefix: chore, include: scope}
     groups:
