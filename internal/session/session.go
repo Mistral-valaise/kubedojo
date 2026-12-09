@@ -605,6 +605,11 @@ func (m *Manager) PracticeContext(ctx context.Context, track, owner string) (_ *
 	return s, nil
 }
 
+// MaxExamMinutes is the maximum allowed duration for an exam session.
+// Capping duration prevents a client from pinning a sandbox indefinitely and
+// bypassing idleTTL.
+const MaxExamMinutes = 240
+
 type ExamOptions struct {
 	Minutes   int
 	Questions int
@@ -625,7 +630,10 @@ func (m *Manager) NewExamContext(ctx context.Context, track string, opt ExamOpti
 	if t == nil {
 		return nil, ErrNotFound
 	}
-	if opt.Minutes <= 0 {
+	if opt.Minutes < 0 || opt.Minutes > MaxExamMinutes {
+		return nil, fmt.Errorf("%w: minutes must be between 0 and %d", ErrInvalid, MaxExamMinutes)
+	}
+	if opt.Minutes == 0 {
 		opt.Minutes = t.Exam.DurationMinutes
 	}
 	if opt.Questions <= 0 {

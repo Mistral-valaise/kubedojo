@@ -54,9 +54,9 @@ func TestRunScoresChecks(t *testing.T) {
 	}}
 	run := func(_ context.Context, role, script string) (sandbox.ExecResult, error) {
 		switch {
-		case script == "kubectl get pod/a -n ns -o name\n":
+		case script == "kubectl get 'pod/a' -n 'ns' -o name\n":
 			return sandbox.ExecResult{Stdout: "pod/a\n"}, nil
-		case script == "kubectl get pod/b -o name\n":
+		case script == "kubectl get 'pod/b' -o name\n":
 			return sandbox.ExecResult{ExitCode: 1, Stderr: `Error from server (NotFound): pods "b" not found`}, nil
 		case script == "can-i\n":
 			return sandbox.ExecResult{Stdout: "no\n", ExitCode: 1}, nil
@@ -250,10 +250,13 @@ func TestRecheckKeepsPasses(t *testing.T) {
 
 func TestRedact(t *testing.T) {
 	jwt := "eyJhbGciOiJSUzI1NiIsImtpZCI6IngifQ.eyJpc3MiOiJrdWJlcm5ldGVzIn0.c2lnbmF0dXJl"
+	antKey := "sk-ant-api03-secretTokenValue1234567890"
+	oaiKey := "sk-proj-1234567890abcdefghijklmnop"
 	in := "token: " + jwt + "\npassword=hunter2 user=admin\nAuthorization: Bearer abcdef123456\n" +
+		"raw anthropic " + antKey + " and raw openai " + oaiKey + "\n" +
 		"-----BEGIN PRIVATE KEY-----\nMIIEvQ\n-----END PRIVATE KEY-----\nclient-key-data: LS0tLS1CRUdJTg==\nError from server (NotFound): pods \"x\" not found"
 	out := Redact(in)
-	for _, leak := range []string{jwt, "hunter2", "abcdef123456", "MIIEvQ", "LS0tLS1CRUdJTg=="} {
+	for _, leak := range []string{jwt, "hunter2", "abcdef123456", antKey, oaiKey, "MIIEvQ", "LS0tLS1CRUdJTg=="} {
 		if strings.Contains(out, leak) {
 			t.Errorf("redacted output still contains %q:\n%s", leak, out)
 		}
@@ -262,6 +265,19 @@ func TestRedact(t *testing.T) {
 		if !strings.Contains(out, keep) {
 			t.Errorf("redaction removed harmless text %q:\n%s", keep, out)
 		}
+	}
+}
+
+func TestCommandQuotesResourceAndNamespace(t *testing.T) {
+	got := Command(&catalog.Check{
+		Type:      "resource",
+		Resource:  "pod/a;id",
+		Namespace: "ns'$(whoami)",
+		JSONPath:  "{.metadata.name}",
+	})
+	want := `kubectl get 'pod/a;id' -n 'ns'\''$(whoami)' -o jsonpath='{.metadata.name}'`
+	if got != want {
+		t.Errorf("Command() =\n  %s\nwant\n  %s", got, want)
 	}
 }
 

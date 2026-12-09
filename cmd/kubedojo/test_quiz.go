@@ -119,7 +119,7 @@ func testQuizExam(mgr *session.Manager, t *catalog.Track) *examProof {
 	ep := &examProof{Track: t.ID, Status: statusOK}
 	fmt.Printf("\n%s — full exam with %d questions, no sandbox\n", t.Title, len(t.Questions))
 	run := func(name string, pick func(*catalog.Question) []string, wantPercent float64) (*session.Session, error) {
-		ses, err := mgr.NewExam(t.ID, session.ExamOptions{Questions: len(t.Questions), Minutes: 600})
+		ses, err := mgr.NewExam(t.ID, session.ExamOptions{Questions: len(t.Questions), Minutes: session.MaxExamMinutes})
 		if err != nil {
 			return nil, err
 		}

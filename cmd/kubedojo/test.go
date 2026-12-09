@@ -506,7 +506,7 @@ func testExam(ctx context.Context, mgr *session.Manager, t *catalog.Track, keep 
 		ep.Status, ep.Reason, ep.Seconds = status, err.Error(), time.Since(start).Seconds()
 		return ep
 	}
-	ses, err := mgr.NewExam(t.ID, session.ExamOptions{Questions: len(t.Questions), Minutes: 600})
+	ses, err := mgr.NewExam(t.ID, session.ExamOptions{Questions: len(t.Questions), Minutes: session.MaxExamMinutes})
 	if err != nil {
 		return stop(statusSetupError, err)
 	}

@@ -94,7 +94,25 @@ func (s *Server) Handler() http.Handler {
 	s.registerSettings(mux)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { writeErr(w, 404, "not found") })
 	mux.Handle("/", s.spa())
+	if s.UserHeader != "" {
+		return s.requireUser(mux)
+	}
 	return mux
+}
+
+// requireUser rejects API requests that lack the configured reverse-proxy user
+// header in hosted mode. Liveness/readiness probes and static SPA assets remain
+// reachable without authentication headers.
+func (s *Server) requireUser(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/") && r.URL.Path != "/api/health" && r.URL.Path != "/api/ready" {
+			if s.owner(r) == "" {
+				writeErr(w, http.StatusUnauthorized, "unauthorized")
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func (s *Server) spa() http.Handler {
@@ -144,8 +162,10 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeErr(w, 429, "Too many active sessions. End one before starting another.")
 	default:
 		// With the request's context the line carries its trace.
-		s.Log.ErrorContext(r.Context(), "request failed", "route", r.Pattern, "err", err)
-		writeErr(w, 500, err.Error())
+		if s.Log != nil {
+			s.Log.ErrorContext(r.Context(), "request failed", "route", r.Pattern, "err", err)
+		}
+		writeErr(w, 500, "internal server error")
 	}
 }
 
@@ -153,7 +173,7 @@ func (s *Server) owner(r *http.Request) string {
 	if s.UserHeader == "" {
 		return ""
 	}
-	return r.Header.Get(s.UserHeader)
+	return strings.TrimSpace(r.Header.Get(s.UserHeader))
 }
 
 // session returns the session if it belongs to the caller. It names the
