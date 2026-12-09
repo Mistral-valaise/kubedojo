@@ -130,6 +130,7 @@ const (
 	ExecHeal       = "heal"       // cleanup.sh of another question that left the environment broken
 	ExecSolution   = "solution"   // a reference solution (kubedojo content test)
 	ExecSnapshot   = "snapshot"   // the state of the sandbox, collected for the assistant
+	ExecTool       = "tool"       // a read-only diagnostic tool called by the assistant
 	ExecDiagnostic = "diagnostic" // anything else; the default of Manager.Exec
 )
 
@@ -144,7 +145,7 @@ func WithExecPurpose(ctx context.Context, purpose string) context.Context {
 
 func execPurpose(ctx context.Context) string {
 	switch p, _ := ctx.Value(execPurposeKey{}).(string); p {
-	case ExecSetup, ExecCleanup, ExecHeal, ExecSolution, ExecSnapshot:
+	case ExecSetup, ExecCleanup, ExecHeal, ExecSolution, ExecSnapshot, ExecTool:
 		return p
 	}
 	return ExecDiagnostic

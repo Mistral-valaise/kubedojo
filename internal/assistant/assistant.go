@@ -3,9 +3,10 @@
 //
 // The service owns everything between the HTTP handler and the provider: the
 // limits, the stored conversation, the context it gathers for each message,
-// the prompt, and the stream of events the handler passes on. The model gets
-// no tools. What it knows about the learner's environment, kubedojo read for
-// it with commands kubedojo chose.
+// the prompt, the allowlisted read-only diagnostic tools, and the stream of
+// events the handler passes on. The model never executes arbitrary shell
+// commands: every inspection runs a fixed, parameter-validated read-only
+// template in the sandbox.
 package assistant
 
 import (
@@ -130,11 +131,12 @@ func (s *Service) count(ctx context.Context, provider, phase, result string, v *
 
 // Service is the assistant.
 type Service struct {
-	cfg     Config
-	limiter *ratelimit.Limiter
-	gate    *ratelimit.Gate
-	seen    observations
-	now     func() time.Time
+	cfg         Config
+	limiter     *ratelimit.Limiter
+	gate        *ratelimit.Gate
+	seen        observations
+	now         func() time.Time
+	toolTimeout time.Duration
 
 	// change serialises changes of the settings.
 	change sync.Mutex
@@ -204,7 +206,7 @@ func (s *Service) Status() Status {
 	return st
 }
 
-// Event is one event of an answer: Meta, Context, Delta, Done or Error.
+// Event is one event of an answer: Meta, Context, Tool, Delta, Done or Error.
 type Event interface{ event() }
 
 // Meta opens the stream: which conversation, which model.
@@ -223,6 +225,13 @@ type Meta struct {
 
 // Context says kubedojo is gathering context: one of the Stage constants.
 type Context struct{ Stage string }
+
+// Tool reports one read-only tool invocation by the model.
+type Tool struct {
+	Name    string
+	Summary string
+	Status  string
+}
 
 // Delta is a piece of the answer.
 type Delta struct{ Text string }
@@ -247,6 +256,7 @@ type Error struct {
 
 func (Meta) event()    {}
 func (Context) event() {}
+func (Tool) event()    {}
 func (Delta) event()   {}
 func (Done) event()    {}
 func (Error) event()   {}
@@ -504,20 +514,83 @@ func (t *Turn) answer(ctx context.Context, sink Sink) *ai.Error {
 	send(Context{Stage: StageChecks})
 	pc := t.gather(ctx, func(stage string) { send(Context{Stage: stage}) })
 
-	req := ai.Request{System: ai.System, ConversationID: conversation(t.v, t.q),
+	tools := toolsFor(s.cfg.Catalog, t.q, t.qs, s.cfg.Sessions)
+	hostOnly := onHost(s.cfg.Catalog, t.q)
+	req := ai.Request{System: ai.System, ConversationID: conversation(t.v, t.q), Tools: tools,
 		Messages: buildMessages(t.prior, t.message, MaxTurns, func(m string) string { return ai.UserTurn(pc, m) })}
 	// How much of the conversation goes along with the new message.
 	span.Current(ctx).Set(span.Int("kubedojo.assistant.history.messages", len(req.Messages)-1))
 	var text strings.Builder
 	var res ai.Result
+	var totalUsage ai.Usage
 	var err error
 	if gone {
 		err = &ai.Error{Kind: ai.ErrCanceled, Message: "The request was cancelled."}
 	} else {
-		res, err = t.provider.Chat(ctx, req, func(delta string) error {
-			text.WriteString(delta)
-			return sink(Delta{Text: delta})
-		})
+		toolsUsed := 0
+		for round := 0; ; round++ {
+			if toolsUsed >= maxToolCallsPerTurn {
+				req.Tools = nil
+			}
+			var roundText strings.Builder
+			needSep := round > 0 && strings.TrimSpace(text.String()) != ""
+			var r ai.Result
+			r, err = t.provider.Chat(ctx, req, func(delta string) error {
+				if needSep && delta != "" {
+					needSep = false
+					text.WriteString("\n\n")
+					if serr := sink(Delta{Text: "\n\n"}); serr != nil {
+						return serr
+					}
+				}
+				roundText.WriteString(delta)
+				text.WriteString(delta)
+				return sink(Delta{Text: delta})
+			})
+			res = r
+			totalUsage.InputTokens += r.Usage.InputTokens
+			totalUsage.OutputTokens += r.Usage.OutputTokens
+			totalUsage.CacheReadTokens += r.Usage.CacheReadTokens
+			totalUsage.CacheWriteTokens += r.Usage.CacheWriteTokens
+			if err != nil || len(r.ToolCalls) == 0 || len(tools) == 0 {
+				break
+			}
+			if ctx.Err() != nil {
+				err = &ai.Error{Kind: ai.ErrCanceled, Message: "The request was cancelled.", Err: ctx.Err()}
+				break
+			}
+			req.Messages = append(req.Messages, ai.Message{
+				Role:      "assistant",
+				Content:   roundText.String(),
+				ToolCalls: r.ToolCalls,
+			})
+			for _, tc := range r.ToolCalls {
+				if toolsUsed >= maxToolCallsPerTurn {
+					send(Tool{Name: tc.Name, Summary: "budget reached", Status: ToolStatusDenied})
+					req.Messages = append(req.Messages, ai.Message{
+						Role: "tool",
+						ToolResult: &ai.ToolResult{
+							ToolCallID: tc.ID,
+							Name:       tc.Name,
+							Content:    fmt.Sprintf("Tool call budget reached (max %d per turn). Answer using the information already gathered.", maxToolCallsPerTurn),
+							IsError:    true,
+						},
+					})
+					continue
+				}
+				toolsUsed++
+				tr := t.runTool(ctx, tc, hostOnly, send)
+				req.Messages = append(req.Messages, ai.Message{Role: "tool", ToolResult: &tr})
+				if gone {
+					break
+				}
+			}
+			if gone {
+				err = &ai.Error{Kind: ai.ErrCanceled, Message: "The request was cancelled."}
+				break
+			}
+		}
+		res.Usage = totalUsage
 	}
 	answer := text.String()
 	if err == nil && strings.TrimSpace(answer) == "" {

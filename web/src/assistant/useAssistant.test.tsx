@@ -33,7 +33,7 @@ vi.mock("./stream", async (original) => ({
   streamAssistant: (await import("./fakeStream")).fakeStream.open,
 }));
 
-import { context, delta, done, failed, fakeStream, meta } from "./fakeStream";
+import { context, delta, done, failed, fakeStream, meta, tool } from "./fakeStream";
 import { AssistantError } from "./stream";
 import { DEFAULT_QUESTION, useAssistant } from "./useAssistant";
 
@@ -407,5 +407,36 @@ describe("useAssistant", () => {
     expect(server.historyCalls).toEqual([]);
     expect(fakeStream.calls).toEqual([]);
     expect(view.result.current.messages).toEqual([]);
+  });
+
+  it("tracks tool activity transitions from running to done and denied", async () => {
+    const view = mount();
+    await idle(view);
+    act(() => { void view.result.current.send("Why is web crashing?"); });
+    await waitFor(() => expect(view.result.current.state).toBe("streaming"));
+
+    await act(async () => {
+      fakeStream.last.push(
+        meta(),
+        tool("kubectl_describe", "pod/web", "running"),
+      );
+    });
+    await waitFor(() => expect(view.result.current.messages[1].tools).toEqual([
+      { name: "kubectl_describe", summary: "pod/web", status: "running" },
+    ]));
+
+    await act(async () => {
+      fakeStream.last.push(
+        tool("kubectl_describe", "pod/web", "done"),
+        tool("kubectl_get", "blocked", "denied"),
+        delta("Container OOMKilled."),
+        done(42),
+      );
+    });
+    await idle(view);
+    expect(view.result.current.messages[1].tools).toEqual([
+      { name: "kubectl_describe", summary: "pod/web", status: "done" },
+      { name: "kubectl_get", summary: "blocked", status: "denied" },
+    ]);
   });
 });

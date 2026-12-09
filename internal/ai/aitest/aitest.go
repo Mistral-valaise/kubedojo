@@ -322,6 +322,9 @@ type Provider struct {
 	// the answer through. Started is closed when the call is waiting.
 	Gate    chan struct{}
 	Started chan struct{}
+	// Handler, when set, overrides the default canned response for custom
+	// multi-turn flows such as tool calls.
+	Handler func(ctx context.Context, req ai.Request, onDelta func(string) error) (ai.Result, error)
 
 	mu       sync.Mutex
 	requests []ai.Request
@@ -356,6 +359,9 @@ func (p *Provider) Chat(ctx context.Context, req ai.Request, onDelta func(string
 	p.mu.Lock()
 	p.requests = append(p.requests, req)
 	p.mu.Unlock()
+	if p.Handler != nil {
+		return p.Handler(ctx, req, onDelta)
+	}
 	res := ai.Result{ID: "fake-1", Model: p.Model(), FinishReason: "stop", Usage: ai.Usage{InputTokens: 100, OutputTokens: 20}}
 	if p.FinishReason != "" {
 		res.FinishReason = p.FinishReason

@@ -335,7 +335,11 @@ func inputMessages(redact func(string) string, msgs []ai.Message) (value string,
 	texts := make([]string, len(msgs))
 	room := ContentCap
 	for i := len(msgs) - 1; i >= 0; i-- {
-		text, c := contentText(redact, msgs[i].Content, room)
+		raw := msgs[i].Content
+		if msgs[i].ToolResult != nil {
+			raw = msgs[i].ToolResult.Content
+		}
+		text, c := contentText(redact, raw, room)
 		texts[i], cut = text, cut || c
 		room -= min(room, len(text))
 	}

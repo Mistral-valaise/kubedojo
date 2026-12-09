@@ -1,9 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
-import { AssistantError, type AssistantRequest, streamAssistant } from "./stream";
+import { AssistantError, type AssistantRequest, type ToolStatus, streamAssistant } from "./stream";
 
 /** What the server asks the model when a message is empty. Shown as the learner's message in that case. */
 export const DEFAULT_QUESTION = "What went wrong, and what should I look at next?";
+
+/** One read-only diagnostic tool invocation shown on an assistant answer. */
+export interface ToolActivity {
+  name: string;
+  summary: string;
+  status: ToolStatus;
+}
 
 /** One message as the panel shows it. */
 export interface ChatMessage {
@@ -19,6 +26,8 @@ export interface ChatMessage {
   streaming?: boolean;
   /** What kubedojo looked at for this answer: `checks`, `snapshot`, `diagnostics`. */
   stages?: string[];
+  /** Read-only diagnostic tools invoked during this answer. */
+  tools?: ToolActivity[];
   /** From `done`: how long the answer took and how long it is. */
   stats?: { durationMs: number; outputTokens: number; model: string; finishReason: string };
 }
@@ -137,7 +146,7 @@ export function useAssistant(sid: string | null | undefined, qid: string, enable
       const known = new Map(list.current.filter((m) => m.id !== undefined).map((m) => [m.id, m]));
       change(() => h.messages.map((m) => ({
         key: known.get(m.id)?.key ?? `stored-${m.id}`, id: m.id, role: m.role, content: m.content, partial: m.partial || undefined,
-        stages: known.get(m.id)?.stages, stats: known.get(m.id)?.stats,
+        stages: known.get(m.id)?.stages, tools: known.get(m.id)?.tools, stats: known.get(m.id)?.stats,
       })));
       setLimits(h.limits);
       if (!quiet) setState("idle");
@@ -207,6 +216,17 @@ export function useAssistant(sid: string | null | undefined, qid: string, enable
             break;
           case "context":
             change((msgs) => patchStreaming(msgs, (m) => ({ ...m, stages: [...(m.stages ?? []), ev.stage] })));
+            break;
+          case "tool":
+            change((msgs) => patchStreaming(msgs, (m) => {
+              const prev = m.tools ?? [];
+              const last = prev[prev.length - 1];
+              const nextItem: ToolActivity = { name: ev.name, summary: ev.summary, status: ev.status };
+              if (last && last.status === "running" && last.name === ev.name && last.summary === ev.summary && ev.status !== "running") {
+                return { ...m, tools: [...prev.slice(0, -1), nextItem] };
+              }
+              return { ...m, tools: [...prev, nextItem] };
+            }));
             break;
           case "delta":
             pending.current += ev.text;

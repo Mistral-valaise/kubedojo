@@ -67,9 +67,9 @@ func deniedPath(p string) bool {
 	case l == "/etc/kubernetes/pki" || strings.HasPrefix(l, "/etc/kubernetes/pki/"),
 		l == "/etc/shadow" || l == "/etc/gshadow" || strings.HasPrefix(l, "/etc/shadow") || strings.HasPrefix(l, "/etc/gshadow"),
 		strings.HasPrefix(l, "/etc/kubernetes/") && strings.HasSuffix(l, ".conf"), // admin.conf and the other kubeconfigs
-		strings.HasPrefix(l, "/proc/"), strings.HasPrefix(l, "/var/lib/kubelet/pki"), strings.HasPrefix(l, "/var/lib/etcd"),
+		l == "/proc" || strings.HasPrefix(l, "/proc/"), strings.HasPrefix(l, "/var/lib/kubelet/pki"), strings.HasPrefix(l, "/var/lib/etcd"),
 		strings.HasSuffix(l, ".key"), strings.HasSuffix(l, ".pem"), strings.HasSuffix(l, ".p12"), strings.HasSuffix(l, ".pfx"),
-		strings.Contains(l, "kubeconfig"), strings.Contains(l, "/.kube/"),
+		strings.Contains(l, "kubeconfig"), strings.Contains(l, "/.kube/") || strings.HasSuffix(l, "/.kube"),
 		strings.Contains(l, ".ssh"), strings.HasPrefix(base, "id_rsa"), strings.HasPrefix(base, "id_ed25519"), strings.HasPrefix(base, "id_ecdsa"),
 		strings.Contains(l, "token"), strings.Contains(l, "secret"), strings.Contains(l, "password"), strings.Contains(l, "credential"):
 		return true

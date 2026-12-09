@@ -240,6 +240,8 @@ func (e *eventStream) send(ev assistant.Event) error {
 		return e.event("meta", body)
 	case assistant.Context:
 		return e.event("context", map[string]string{"stage": ev.Stage})
+	case assistant.Tool:
+		return e.event("tool", map[string]string{"name": ev.Name, "summary": ev.Summary, "status": ev.Status})
 	case assistant.Delta:
 		return e.event("delta", map[string]string{"text": ev.Text})
 	case assistant.Done:

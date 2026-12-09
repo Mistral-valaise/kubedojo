@@ -24,6 +24,8 @@ export const meta = (over: Partial<Extract<AssistantEvent, { type: "meta" }>> = 
   ({ type: "meta", conversation: "s1/q1", provider: "ollama", model: "llama3.2", turn: 1, userMessageId: 1, ...over });
 export const delta = (text: string): AssistantEvent => ({ type: "delta", text });
 export const context = (stage: string): AssistantEvent => ({ type: "context", stage });
+export const tool = (name: string, summary: string, status: "running" | "done" | "denied" = "done"): AssistantEvent =>
+  ({ type: "tool", name, summary, status });
 export const done = (messageId = 2, over: Partial<Extract<AssistantEvent, { type: "done" }>> = {}): AssistantEvent =>
   ({ type: "done", messageId, finishReason: "stop", model: "llama3.2", usage: { inputTokens: 812, outputTokens: 164 }, durationMs: 4210, ...over });
 export const failed = (code: string, message = "", messageId?: number): AssistantEvent => ({ type: "error", code, message, retryable: true, messageId });

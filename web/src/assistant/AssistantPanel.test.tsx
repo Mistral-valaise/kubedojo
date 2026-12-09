@@ -32,7 +32,7 @@ import { registerTerminal } from "../terminalBus";
 import { Choice } from "../components/Choice";
 import { AssistantPanel, type AssistantPanelProps } from "./AssistantPanel";
 import { newAsk } from "./dock";
-import { context, delta, done, failed, fakeStream, meta } from "./fakeStream";
+import { context, delta, done, failed, fakeStream, meta, tool } from "./fakeStream";
 import { AssistantError } from "./stream";
 import { DEFAULT_QUESTION } from "./useAssistant";
 
@@ -630,5 +630,25 @@ describe("AssistantPanel when there is no answer", () => {
     fireEvent.click(within(note).getByRole("button", { name: "Load again" }));
     await waitFor(() => expect(within(log()).getByText("From another tab.")).toBeTruthy());
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("renders accessible tool activity chips for running, done, and denied tool calls", async () => {
+    await show();
+    await exchange(
+      "Why is web failing?",
+      meta(),
+      tool("kubectl_describe", "pod/web", "running"),
+      tool("kubectl_describe", "pod/web", "done"),
+      tool("kubectl_get", "blocked", "denied"),
+      delta("The pod is CrashLoopBackOff."),
+      done(10),
+    );
+    const list = within(log()).getByRole("list", { name: "Tool activity" });
+    const items = within(list).getAllByRole("listitem");
+    expect(items).toHaveLength(2);
+    expect(items[0].textContent).toContain("kubectl_describe pod/web");
+    expect(items[0].textContent).toContain("done");
+    expect(items[1].textContent).toContain("kubectl_get blocked");
+    expect(items[1].textContent).toContain("blocked");
   });
 });

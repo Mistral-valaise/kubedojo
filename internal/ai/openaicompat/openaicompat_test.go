@@ -2,6 +2,7 @@ package openaicompat
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net"
 	"net/http"
@@ -401,5 +402,130 @@ func TestNewRequiresModelAndBaseURL(t *testing.T) {
 	}
 	if _, err := New(Config{Model: "m", HTTPClient: http.DefaultClient}); kindOf(err) != ai.ErrNotConfigured {
 		t.Errorf("no base URL: %v", err)
+	}
+}
+
+func TestToolCallStreamingAccumulationAndRoundTrip(t *testing.T) {
+	var seenBodies []map[string]any
+	callNum := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		seenBodies = append(seenBodies, body)
+		callNum++
+		w.Header().Set("Content-Type", "text/event-stream")
+		fl := w.(http.Flusher)
+		if callNum == 1 {
+			// Stream two parallel tool calls split across chunks by index.
+			chunks := []string{
+				`{"id":"cmpl-1","model":"gpt-test","choices":[{"delta":{"content":"Let me check. ","tool_calls":[{"index":0,"id":"call_a","type":"function","function":{"name":"kubectl_get","arguments":"{\"kind\":"}}]},"finish_reason":null}]}`,
+				`{"id":"cmpl-1","model":"gpt-test","choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\"pods\"}"}},{"index":1,"id":"call_b","type":"function","function":{"name":"read_file","arguments":"{\"path\":\"/etc/hosts\"}"}}]},"finish_reason":null}]}`,
+				`{"id":"cmpl-1","model":"gpt-test","choices":[{"delta":{},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":40,"completion_tokens":15}}`,
+			}
+			for _, c := range chunks {
+				_, _ = w.Write([]byte("data: " + c + "\n\n"))
+				fl.Flush()
+			}
+			_, _ = w.Write([]byte("data: [DONE]\n\n"))
+			fl.Flush()
+			return
+		}
+		_, _ = w.Write([]byte("data: " + `{"id":"cmpl-2","model":"gpt-test","choices":[{"delta":{"content":"All clear."},"finish_reason":"stop"}]}` + "\n\ndata: [DONE]\n\n"))
+		fl.Flush()
+	}))
+	defer srv.Close()
+
+	base, _ := url.Parse(srv.URL + "/v1")
+	p, err := New(Config{BaseURL: base, Model: "gpt-test", HTTPClient: srv.Client()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := ai.Request{
+		System: "SYS",
+		Tools: []ai.ToolDef{{
+			Name:        "kubectl_get",
+			Description: "List resources",
+			Parameters:  json.RawMessage(`{"type":"object","properties":{"kind":{"type":"string"}},"required":["kind"]}`),
+		}},
+		Messages: []ai.Message{{Role: "user", Content: "check pods"}},
+	}
+	var streamed strings.Builder
+	res, err := p.Chat(context.Background(), req, func(s string) error { streamed.WriteString(s); return nil })
+	if err != nil {
+		t.Fatalf("first call: %v", err)
+	}
+	if streamed.String() != "Let me check. " || res.FinishReason != "tool_calls" {
+		t.Fatalf("got text=%q finish=%q", streamed.String(), res.FinishReason)
+	}
+	if len(res.ToolCalls) != 2 {
+		t.Fatalf("ToolCalls = %+v, want 2", res.ToolCalls)
+	}
+	if res.ToolCalls[0].ID != "call_a" || res.ToolCalls[0].Name != "kubectl_get" || string(res.ToolCalls[0].Arguments) != `{"kind":"pods"}` {
+		t.Errorf("call 0 = %+v", res.ToolCalls[0])
+	}
+	if res.ToolCalls[1].ID != "call_b" || res.ToolCalls[1].Name != "read_file" || string(res.ToolCalls[1].Arguments) != `{"path":"/etc/hosts"}` {
+		t.Errorf("call 1 = %+v", res.ToolCalls[1])
+	}
+	if tools, _ := seenBodies[0]["tools"].([]any); len(tools) != 1 {
+		t.Fatalf("first request tools = %#v", seenBodies[0]["tools"])
+	}
+
+	// Second call with assistant tool_calls + role:tool results.
+	req2 := ai.Request{
+		System: "SYS",
+		Messages: []ai.Message{
+			{Role: "user", Content: "check pods"},
+			{Role: "assistant", Content: "Let me check. ", ToolCalls: res.ToolCalls},
+			{Role: "tool", ToolResult: &ai.ToolResult{ToolCallID: "call_a", Name: "kubectl_get", Content: "web Running"}},
+			{Role: "tool", ToolResult: &ai.ToolResult{ToolCallID: "call_b", Name: "read_file", Content: "127.0.0.1 localhost"}},
+		},
+	}
+	streamed.Reset()
+	res2, err := p.Chat(context.Background(), req2, func(s string) error { streamed.WriteString(s); return nil })
+	if err != nil || streamed.String() != "All clear." || res2.FinishReason != "stop" {
+		t.Fatalf("second call: text=%q res=%+v err=%v", streamed.String(), res2, err)
+	}
+	msgs := seenBodies[1]["messages"].([]any)
+	// system, user, assistant(tool_calls), tool, tool
+	if len(msgs) != 5 {
+		t.Fatalf("expected 5 wire messages, got %d: %#v", len(msgs), msgs)
+	}
+	toolMsg := msgs[3].(map[string]any)
+	if toolMsg["role"] != "tool" || toolMsg["tool_call_id"] != "call_a" || toolMsg["content"] != "web Running" {
+		t.Errorf("unexpected tool wire message: %#v", toolMsg)
+	}
+}
+
+func TestToolUnsupportedModelRetriesWithoutTools(t *testing.T) {
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		calls++
+		if calls == 1 {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":{"message":"registry.ollama.ai/library/phi3 does not support tools"}}`))
+			return
+		}
+		if body["tools"] != nil {
+			t.Errorf("retry still carried tools: %#v", body["tools"])
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"c1","model":"phi3","choices":[{"message":{"content":"fallback answer"},"finish_reason":"stop"}]}`))
+	}))
+	defer srv.Close()
+
+	base, _ := url.Parse(srv.URL + "/v1")
+	p, err := New(Config{BaseURL: base, Model: "phi3", HTTPClient: srv.Client()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	res, err := p.Chat(context.Background(), ai.Request{
+		Tools:    []ai.ToolDef{{Name: "read_file", Description: "read"}},
+		Messages: []ai.Message{{Role: "user", Content: "hi"}},
+	}, func(s string) error { out.WriteString(s); return nil })
+	if err != nil || out.String() != "fallback answer" || res.FinishReason != "stop" || calls != 2 {
+		t.Fatalf("calls=%d out=%q res=%+v err=%v", calls, out.String(), res, err)
 	}
 }
