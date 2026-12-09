@@ -10,8 +10,9 @@ const server = {
   path: path as Answer<typeof path | null>,
   sessions: [] as Answer<Session[]>,
   progress: ((id: string) => progress(id, id === "cka" ? 70 : 0)) as (id: string) => Progress | Error,
-  // Whether the assistant of the server is switched on.
+  // Whether the assistant of the server is switched on, and whether settings are writable.
   assistant: false,
+  writable: true,
   destroyed: [] as string[],
   destroy: null as null | Error,
   trackRequests: 0,
@@ -25,7 +26,7 @@ vi.mock("../api", () => ({
     progress: (id: string) => answer(server.progress(id)),
     config: async () => ({
       version: "0.5.0", user: "", maxTerminals: 4,
-      assistant: { enabled: server.assistant, configured: server.assistant, provider: "ollama", model: "llama3.2", writable: true },
+      assistant: { enabled: server.assistant, configured: server.assistant, provider: "ollama", model: "llama3.2", writable: server.writable },
     }),
     destroy: async (id: string) => {
       if (server.destroy) throw server.destroy;
@@ -36,6 +37,7 @@ vi.mock("../api", () => ({
 }));
 
 import { resetConfigCache } from "../config";
+import { rememberLastQuestion } from "../track";
 import { continueWith, Home, TrackCard } from "./Home";
 
 const card = (title: string) => screen.getByRole("heading", { name: title }).closest("div.rounded-2xl") as HTMLElement;
@@ -52,9 +54,10 @@ const actions = () => {
 
 beforeEach(() => {
   Object.assign(server, {
-    tracks: [linux, kcna, cka], path, sessions: [], assistant: false, destroyed: [], destroy: null, trackRequests: 0,
+    tracks: [linux, kcna, cka], path, sessions: [], assistant: false, writable: true, destroyed: [], destroy: null, trackRequests: 0,
     progress: (id: string) => progress(id, id === "cka" ? 70 : 0),
   });
+  localStorage.clear();
   resetConfigCache();
 });
 afterEach(cleanup);
@@ -243,6 +246,36 @@ describe("the main action of Home", () => {
     // Attempts count as progress even at 0% readiness.
     expect(continueWith(tracks, null, { kcna: { ...progress("kcna", 0), attempts: 2 } })).toEqual({ track: kcna, to: "/t/kcna" });
     expect(continueWith(tracks, null, null)).toBeNull();
+  });
+
+  it("continues a practice session at the last remembered question when one was saved", async () => {
+    rememberLastQuestion("linux", "find-files");
+    server.sessions = [session("p1", "linux", "practice", { host: "linux7" }, "ready")];
+    show(<Home />);
+    await waitFor(() => expect(actions()).toEqual(["Continue with Linux -> /t/linux/q/find-files", "Browse all tracks -> #tracks"]));
+    expect(screen.getByRole("link", { name: "Continue" }).getAttribute("href")).toBe("/t/linux/q/find-files");
+  });
+
+  it("shows a subtle local-mode Settings callout when the assistant is writable but not configured, and hides it otherwise", async () => {
+    show(<Home />);
+    const link = await screen.findByRole("link", { name: "Configure assistant" });
+    expect(link.getAttribute("href")).toBe("/settings");
+    expect(screen.getByText(/Ollama/)).toBeTruthy();
+
+    cleanup();
+    resetConfigCache();
+    server.assistant = true;
+    show(<Home />);
+    await screen.findByRole("heading", { name: cka.title });
+    expect(screen.queryByRole("link", { name: "Configure assistant" })).toBeNull();
+
+    cleanup();
+    resetConfigCache();
+    server.assistant = false;
+    server.writable = false;
+    show(<Home />);
+    await screen.findByRole("heading", { name: cka.title });
+    expect(screen.queryByRole("link", { name: "Configure assistant" })).toBeNull();
   });
 });
 

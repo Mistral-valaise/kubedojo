@@ -28,14 +28,31 @@ export function hasTerminal(): boolean {
   return senders.length > 0;
 }
 
+function commandLines(command: string): string[] {
+  // Comment-only lines are explanation, not input.
+  return command
+    .split(/\r?\n/)
+    .map((l) => l.replace(/\r/g, "").trimEnd())
+    .filter((l) => l.trim() !== "" && !l.trimStart().startsWith("#"));
+}
+
 /** Types the command into the terminal and presses Enter. */
 export function runInTerminal(command: string): boolean {
   const send = active ?? senders[senders.length - 1];
   if (!send) return false;
-  // Comment-only lines are explanation, not input.
-  const lines = command.split("\n").map((l) => l.trimEnd()).filter((l) => l.trim() !== "" && !l.trimStart().startsWith("#"));
+  const lines = commandLines(command);
   if (lines.length === 0) return false;
   send(lines.join("\n") + "\n");
+  return true;
+}
+
+/** Inserts the command into the active terminal without pressing Enter, so the learner can review it first. */
+export function pasteToTerminal(command: string): boolean {
+  const send = active ?? senders[senders.length - 1];
+  if (!send) return false;
+  const lines = commandLines(command);
+  if (lines.length === 0) return false;
+  send(lines.join("\n"));
   return true;
 }
 

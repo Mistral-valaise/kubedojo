@@ -5,10 +5,11 @@ import { api, ApiError, type QuestionView, type Track } from "../api";
 import { AssistantPanel } from "../assistant/AssistantPanel";
 import { AssistantToggle, ExplainButton, TOGGLE_ID, useAssistantDock } from "../assistant/dock";
 import { t } from "../i18n";
-import { practicable, words } from "../track";
+import { orderedQuestions, words } from "../track";
 import { Choice } from "../components/Choice";
 import { Markdown } from "../components/Markdown";
 import { Rating } from "../components/Rating";
+import { isMac, shortcutModifiers } from "../components/Terminal";
 import { Footer } from "../components/Footer";
 import { HeaderPager, WorkspaceHeader } from "../components/WorkspaceHeader";
 import { Badge, Button, ButtonLink, Card, Difficulty, ErrorNote, Loading, MAIN_ID, Skeleton, cx } from "../components/ui";
@@ -92,20 +93,32 @@ export function QuizPractice({ track, qid }: { track: Track; qid: string }) {
   const reveal = () => void run("reveal", (s) => api.solution(s, qid));
   const reset = () => void run("reset", (s) => api.prepare(s, qid, true));
 
-  const list = (track.questions ?? []).filter(practicable);
-  const meta = list.find((q) => q.id === qid);
-  const sameDomain = list.filter((q) => q.domain === meta?.domain);
-  const pos = sameDomain.findIndex((q) => q.id === qid);
-  const prev = sameDomain[pos - 1], next = sameDomain[pos + 1];
+  const ordered = orderedQuestions(track);
+  const meta = ordered.find((q) => q.id === qid);
+  const pos = ordered.findIndex((q) => q.id === qid);
+  const prev = ordered[pos - 1], next = ordered[pos + 1];
   const domain = track.domains.find((d) => d.id === meta?.domain);
   const w = words(track);
   const choice = view?.choice;
   const result = view?.state.last ?? null;
   const reviewed = !!choice?.review;
 
-  const showAssistant = () => { dock.setOpen(true); setTab("assistant"); };
-  const hideAssistant = () => { dock.setOpen(false); setTab("question"); };
+  const showAssistant = useCallback(() => { dock.setOpen(true); setTab("assistant"); }, [dock]);
+  const hideAssistant = useCallback(() => { dock.setOpen(false); setTab("question"); }, [dock]);
   const explain = () => { setTab("assistant"); dock.explain(t("Why is that the right answer?")); };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!dock.available || e.defaultPrevented || e.code !== "KeyA" || e.metaKey || !e.altKey) return;
+      const mac = isMac();
+      const modsOk = mac ? (e.ctrlKey && !e.shiftKey) : (e.shiftKey && !e.ctrlKey && !e.getModifierState?.("AltGraph"));
+      if (!modsOk) return;
+      e.preventDefault();
+      if (dock.open) hideAssistant(); else showAssistant();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [dock.available, dock.open, showAssistant, hideAssistant]);
   const onTabKey = (e: React.KeyboardEvent) => {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
     e.preventDefault();
@@ -141,11 +154,11 @@ export function QuizPractice({ track, qid }: { track: Track; qid: string }) {
           </Link>
         )}
         nav={(
-          <HeaderPager position={pos >= 0 ? `${pos + 1} / ${sameDomain.length}` : ""} previousLabel={w.previous} nextLabel={w.next}
+          <HeaderPager position={pos >= 0 ? `${pos + 1} / ${ordered.length}` : ""} previousLabel={w.previous} nextLabel={w.next}
             onPrevious={prev && (() => nav(`/t/${track.id}/q/${prev.id}`))} onNext={next && (() => nav(`/t/${track.id}/q/${next.id}`))} />
         )}
         docs={w.docs}
-        actions={dock.available && <AssistantToggle pressed={dock.open} onClick={dock.open ? hideAssistant : showAssistant} />}
+        actions={dock.available && <AssistantToggle pressed={dock.open} shortcut={`${shortcutModifiers()}+A`} onClick={dock.open ? hideAssistant : showAssistant} />}
       />
 
       {dock.open && (

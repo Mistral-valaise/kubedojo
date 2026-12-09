@@ -154,13 +154,17 @@ describe("AssistantPanel", () => {
     expect(added.filter((text) => text.includes("Stuck, or curious why something works?"))).toEqual([]);
   });
 
-  it("runs a command of an answer in the terminal, where there is one", async () => {
+  it("inserts a command of an answer into the terminal without running it, where there is one", async () => {
     const typed: string[] = [];
     const unregister = registerTerminal((text) => typed.push(text));
     server.stored = [stored(1, "user", "How?"), stored(2, "assistant", "```bash\nsystemctl start kubelet\n```")];
     await show();
-    fireEvent.click(within(log()).getByRole("button", { name: "Run in terminal" }));
-    expect(typed).toEqual(["systemctl start kubelet\n"]);
+    expect(within(log()).queryByRole("button", { name: "Run in terminal" })).toBeNull();
+    const insert = within(log()).getByRole("button", { name: "Insert into terminal without running" });
+    expect(insert.textContent).toBe("Insert");
+    fireEvent.click(insert);
+    expect(typed).toEqual(["systemctl start kubelet"]);
+    expect(typed[0]).not.toMatch(/[\r\n]/);
     unregister();
   });
 

@@ -8,15 +8,29 @@ const task: QuestionMeta = {
   id: "fix-node", title: "Repair a node", domain: "d1", difficulty: "medium", type: "task",
   minutes: 7, environment: "base", driver: "kind", tags: null, track: "cka", points: 4, hints: 2,
 };
+const secondDomainTask: QuestionMeta = {
+  id: "net-policy", title: "Apply a NetworkPolicy", domain: "d2", difficulty: "hard", type: "task",
+  minutes: 9, environment: "base", driver: "kind", tags: ["networkpolicy"], track: "cka", points: 6, hints: 1,
+};
 // A task for a sandbox this server does not have: it must not be offered.
 const remote: QuestionMeta = { ...task, id: "cloud-only", title: "Cloud only", driver: "cloud" };
 const ckaTasks: Track = { ...cka, questions: [task, remote] };
+const ckaMultiDomain: Track = {
+  ...cka,
+  domains: [
+    { id: "d1", title: "Troubleshooting", weight: 50, summary: "" },
+    { id: "d2", title: "Networking", weight: 50, summary: "" },
+  ],
+  questions: [task, secondDomainTask],
+};
 
 // The server side of one practice question: graded once, reset on demand.
 const server = {
   answer: [] as string[], graded: false, calls: [] as string[],
   // The task: whether its sandbox is ready, and the pending check request, which the test answers.
   ready: false, grade: null as null | ((r: Result) => void),
+  ckaTrack: ckaTasks,
+  assistantEnabled: false,
 };
 const taskResult = (passed: boolean): Result => ({
   questionId: "fix-node", score: passed ? 4 : 0, max: 4, passed, at: "now",
@@ -28,13 +42,30 @@ const current = (): QuestionView =>
 vi.mock("../api", async (original) => ({
   ...(await original<typeof import("../api")>()),
   api: {
-    track: async (id: string) => (id === "kcna" ? kcnaQuiz : ckaTasks),
-    config: async () => ({ version: "test", user: "", maxTerminals: 1 }),
+    track: async (id: string) => (id === "kcna" ? kcnaQuiz : server.ckaTrack),
+    config: async () => ({
+      version: "test", user: "", maxTerminals: 1,
+      ...(server.assistantEnabled ? { assistant: { enabled: true, configured: true, provider: "ollama", model: "llama3.2", writable: true } } : {}),
+    }),
     createSession: async () => ({ id: "s1", questions: [] }),
-    session: async () => ({ id: "s1", questions: [{ id: "fix-node", status: server.ready ? "ready" : "preparing" }], log: [] }),
-    question: async (_s: string, q: string): Promise<QuestionView> => (q === "fix-node"
-      ? { question: task, task: "Repair the kubelet.", host: "cka1", state: { id: q, status: "ready", flagged: false, note: "", hintsUsed: 0, solutionViewed: false } }
-      : current()),
+    session: async () => ({
+      id: "s1",
+      questions: [
+        { id: "fix-node", status: server.ready ? "ready" : "preparing" },
+        { id: "net-policy", status: server.ready ? "ready" : "preparing" },
+      ],
+      log: [],
+    }),
+    question: async (_s: string, q: string): Promise<QuestionView> => {
+      if (q === "fix-node") {
+        return { question: task, task: "Repair the kubelet.", host: "cka1", state: { id: q, status: "ready", flagged: false, note: "", hintsUsed: 0, solutionViewed: false } };
+      }
+      if (q === "net-policy") {
+        return { question: secondDomainTask, task: "Create a NetworkPolicy.", host: "cka1", state: { id: q, status: "ready", flagged: false, note: "", hintsUsed: 0, solutionViewed: false } };
+      }
+      return current();
+    },
+    assistantHistory: async () => ({ messages: [], limits: { turns: 20, messageChars: 4000 } }),
     solution: async () => ({ markdown: "Restart the kubelet." }),
     prepare: async (_s: string, _q: string, reset = false) => {
       server.calls.push(reset ? "reset" : "prepare");
@@ -50,6 +81,8 @@ vi.mock("../api", async (original) => ({
 }));
 vi.mock("../components/TerminalTabs", () => ({ TerminalTabs: () => <div>terminal</div> }));
 
+import { resetConfigCache } from "../config";
+import { LAST_QUESTION_PREFIX } from "../track";
 import { PracticePage } from "./Practice";
 
 const open = (path: string) => render(
@@ -62,7 +95,12 @@ const open = (path: string) => render(
 Element.prototype.scrollTo = () => undefined;
 Element.prototype.scrollIntoView = () => undefined;
 
-beforeEach(() => { server.answer = []; server.graded = false; server.calls = []; server.ready = false; server.grade = null; });
+beforeEach(() => {
+  server.answer = []; server.graded = false; server.calls = []; server.ready = false; server.grade = null;
+  server.ckaTrack = ckaTasks; server.assistantEnabled = false;
+  localStorage.clear();
+  resetConfigCache();
+});
 afterEach(() => { vi.useRealTimers(); cleanup(); });
 
 describe("PracticePage", () => {
@@ -181,5 +219,44 @@ describe("PracticePage", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Terminal" }));
     // The task stays mounted behind the tab, like the terminal does.
     expect(screen.getByRole("button", { name: "Check my solution" })).toBeTruthy();
+  });
+
+  it("navigates across domain boundaries in track order and remembers the last active question", async () => {
+    server.ckaTrack = ckaMultiDomain;
+    server.ready = true;
+    open("/t/cka/q/fix-node");
+    expect(await screen.findByRole("heading", { name: "Repair a node" })).toBeTruthy();
+    expect(screen.getByText("1 / 2")).toBeTruthy();
+    expect(localStorage.getItem(LAST_QUESTION_PREFIX + "cka")).toBe("fix-node");
+
+    fireEvent.click(screen.getByRole("button", { name: "Next question" }));
+    expect(await screen.findByRole("heading", { name: "Apply a NetworkPolicy" })).toBeTruthy();
+    expect(screen.getByText("2 / 2")).toBeTruthy();
+    expect(localStorage.getItem(LAST_QUESTION_PREFIX + "cka")).toBe("net-policy");
+
+    fireEvent.click(screen.getByRole("button", { name: "Previous question" }));
+    expect(await screen.findByRole("heading", { name: "Repair a node" })).toBeTruthy();
+    expect(localStorage.getItem(LAST_QUESTION_PREFIX + "cka")).toBe("fix-node");
+  });
+
+  it("supports keyboard shortcuts for Check solution and Toggle Assistant", async () => {
+    server.ready = true;
+    server.assistantEnabled = true;
+    open("/t/cka/q/fix-node");
+    const checkBtn = await screen.findByRole("button", { name: "Check my solution" }) as HTMLButtonElement;
+    const toggleBtn = await screen.findByRole("button", { name: "Assistant" });
+    expect(toggleBtn.getAttribute("aria-pressed")).toBe("false");
+
+    // Toggle Assistant via non-Mac Alt+Shift+A (jsdom navigator.platform is empty -> non-Mac)
+    fireEvent.keyDown(window, { code: "KeyA", key: "A", altKey: true, shiftKey: true });
+    expect(toggleBtn.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.keyDown(window, { code: "KeyA", key: "A", altKey: true, shiftKey: true });
+    expect(toggleBtn.getAttribute("aria-pressed")).toBe("false");
+
+    // Check solution via Ctrl+Enter
+    fireEvent.keyDown(window, { key: "Enter", ctrlKey: true });
+    expect(checkBtn.disabled).toBe(true);
+    await act(async () => { server.grade?.(taskResult(true)); });
+    expect(screen.getByText("All checks passed")).toBeTruthy();
   });
 });

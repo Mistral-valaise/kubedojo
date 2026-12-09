@@ -1,8 +1,12 @@
-import { useCallback, useRef, useState } from "react";
-import { Plus, SquareTerminal, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ChevronDown, ChevronUp, Plus, Search, SquareTerminal, X } from "lucide-react";
 import { useConfig } from "../config";
 import { t } from "../i18n";
-import { Terminal, shortcutModifiers, type TerminalShortcut } from "./Terminal";
+import {
+  DEFAULT_FONT_SIZE, FONT_SIZE_STEP, MAX_FONT_SIZE, MIN_FONT_SIZE, Terminal,
+  clampFontSize, loadTerminalFontSize, saveTerminalFontSize, searchShortcutLabel, shortcutModifiers,
+  type TerminalHandle, type TerminalShortcut,
+} from "./Terminal";
 import { cx } from "./ui";
 
 /** Used until the server's limit is known, and when it cannot be fetched. */
@@ -31,14 +35,59 @@ export function TerminalTabs(props: { sessionId: string; max?: number }) {
 function Tabs({ sessionId, max: maxProp }: { sessionId: string; max?: number }) {
   const [tabs, setTabs] = useState<Tab[]>([first]);
   const [active, setActive] = useState(first.id);
+  const [fontSize, setFontSize] = useState<number>(loadTerminalFontSize);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [found, setFound] = useState<boolean | null>(null);
   const nextId = useRef(first.id + 1);
   const tabRefs = useRef(new Map<number, HTMLButtonElement>());
+  const termRefs = useRef(new Map<number, TerminalHandle>());
+  const searchInput = useRef<HTMLInputElement>(null);
 
   // The limit of the server counts unless the caller sets one.
   const config = useConfig(maxProp === undefined);
   const limit = maxProp ?? (config && config.maxTerminals > 0 ? config.maxTerminals : DEFAULT_MAX_TERMINALS);
 
   const full = tabs.length >= limit;
+
+  const updateFontSize = useCallback((next: number) => {
+    const clamped = clampFontSize(next);
+    setFontSize(clamped);
+    saveTerminalFontSize(clamped);
+  }, []);
+
+  const activeHandle = useCallback(() => termRefs.current.get(active), [active]);
+
+  const openSearch = useCallback(() => {
+    setSearchOpen(true);
+    requestAnimationFrame(() => {
+      searchInput.current?.focus();
+      searchInput.current?.select();
+    });
+  }, []);
+
+  const closeSearch = useCallback(() => {
+    setSearchOpen(false);
+    setFound(null);
+    activeHandle()?.clearSearch();
+    activeHandle()?.focus();
+  }, [activeHandle]);
+
+  useEffect(() => {
+    if (searchOpen) searchInput.current?.focus();
+  }, [searchOpen]);
+
+  const runSearch = useCallback((term: string, direction: "next" | "prev", incremental = false) => {
+    if (!term) {
+      activeHandle()?.clearSearch();
+      setFound(null);
+      return;
+    }
+    const ok = direction === "next"
+      ? (activeHandle()?.findNext(term, incremental ? { incremental: true } : undefined) ?? false)
+      : (activeHandle()?.findPrevious(term) ?? false);
+    setFound(ok);
+  }, [activeHandle]);
 
   const add = useCallback(() => {
     if (tabs.length >= limit) return;
@@ -66,8 +115,9 @@ function Tabs({ sessionId, max: maxProp }: { sessionId: string; max?: number }) 
     else if (s === "close") close(active);
     else if (s === "next") step(1);
     else if (s === "previous") step(-1);
+    else if (s === "find") openSearch();
     else if (tabs[s.select - 1]) setActive(tabs[s.select - 1].id);
-  }, [add, close, step, active, tabs]);
+  }, [add, close, step, openSearch, active, tabs]);
 
   // Arrow keys move between tabs when the tab bar has the focus (WAI-ARIA tabs).
   const onTabKey = (ev: React.KeyboardEvent, i: number) => {
@@ -78,6 +128,8 @@ function Tabs({ sessionId, max: maxProp }: { sessionId: string; max?: number }) 
     setActive(tab.id);
     tabRefs.current.get(tab.id)?.focus();
   };
+
+  const toolBtn = "flex h-8 shrink-0 items-center justify-center rounded-lg px-2 text-xs font-medium text-term-muted hover:bg-term-line hover:text-term-text disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-term-muted";
 
   return (
     <div className="term-surface flex h-full w-full flex-col bg-term">
@@ -122,7 +174,105 @@ function Tabs({ sessionId, max: maxProp }: { sessionId: string; max?: number }) 
         >
           <Plus className="size-4" aria-hidden />
         </button>
+        <div className="ml-auto flex shrink-0 items-center gap-1">
+          <div role="group" aria-label={t("Terminal font size")} className="flex items-center gap-0.5">
+            <button
+              type="button"
+              onClick={() => updateFontSize(fontSize - FONT_SIZE_STEP)}
+              disabled={fontSize <= MIN_FONT_SIZE}
+              aria-label={t("Decrease terminal font size")}
+              title={t("Decrease terminal font size")}
+              className={toolBtn}
+            >
+              A-
+            </button>
+            <button
+              type="button"
+              onClick={() => updateFontSize(DEFAULT_FONT_SIZE)}
+              disabled={fontSize === DEFAULT_FONT_SIZE}
+              aria-label={t("Reset terminal font size")}
+              title={t("Reset font size to default ({size}px)", { size: DEFAULT_FONT_SIZE })}
+              className={cx(toolBtn, "tabular-nums")}
+            >
+              {fontSize}px
+            </button>
+            <button
+              type="button"
+              onClick={() => updateFontSize(fontSize + FONT_SIZE_STEP)}
+              disabled={fontSize >= MAX_FONT_SIZE}
+              aria-label={t("Increase terminal font size")}
+              title={t("Increase terminal font size")}
+              className={toolBtn}
+            >
+              A+
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => (searchOpen ? closeSearch() : openSearch())}
+            aria-label={t("Search terminal")}
+            aria-expanded={searchOpen}
+            title={t("Search terminal ({keys})", { keys: searchShortcutLabel() })}
+            className={cx("flex size-9 shrink-0 items-center justify-center rounded-lg hover:bg-term-line hover:text-term-text",
+              searchOpen && "bg-term-line text-term-accent")}
+          >
+            <Search className="size-4" aria-hidden />
+          </button>
+        </div>
       </div>
+      {searchOpen && (
+        <div role="search" aria-label={t("Search terminal")} className="flex shrink-0 items-center gap-1.5 border-b border-term-line bg-term px-2 py-1.5 text-label text-term-text">
+          <input
+            ref={searchInput}
+            type="search"
+            value={query}
+            onChange={(e) => {
+              const v = e.target.value;
+              setQuery(v);
+              runSearch(v, "next", true);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") { e.preventDefault(); closeSearch(); }
+              else if (e.key === "Enter") { e.preventDefault(); runSearch(query, e.shiftKey ? "prev" : "next"); }
+            }}
+            aria-label={t("Find in terminal")}
+            placeholder={t("Find in terminal…")}
+            className="h-8 min-w-0 flex-1 rounded-md border border-term-line bg-term px-2.5 text-label text-term-text placeholder:text-term-muted focus-visible:border-term-accent"
+          />
+          <span role="status" aria-live="polite" className="shrink-0 text-xs text-term-muted">
+            {query !== "" && found === false ? t("No matches") : ""}
+          </span>
+          <button
+            type="button"
+            disabled={!query}
+            onClick={() => runSearch(query, "prev")}
+            aria-label={t("Previous match")}
+            title={t("Previous match (Shift+Enter)")}
+            className="flex size-8 shrink-0 items-center justify-center rounded-md text-term-muted hover:bg-term-line hover:text-term-text disabled:opacity-40"
+          >
+            <ChevronUp className="size-4" aria-hidden />
+          </button>
+          <button
+            type="button"
+            disabled={!query}
+            onClick={() => runSearch(query, "next")}
+            aria-label={t("Next match")}
+            title={t("Next match (Enter)")}
+            className="flex size-8 shrink-0 items-center justify-center rounded-md text-term-muted hover:bg-term-line hover:text-term-text disabled:opacity-40"
+          >
+            <ChevronDown className="size-4" aria-hidden />
+          </button>
+          <button
+            type="button"
+            onClick={closeSearch}
+            aria-label={t("Close search")}
+            title={t("Close search (Escape)")}
+            className="flex size-8 shrink-0 items-center justify-center rounded-md text-term-muted hover:bg-term-line hover:text-term-text"
+          >
+            <X className="size-4" aria-hidden />
+          </button>
+        </div>
+      )}
       <div className="relative min-h-0 flex-1">
         {tabs.map((tab) => {
           const selected = tab.id === active;
@@ -130,7 +280,13 @@ function Tabs({ sessionId, max: maxProp }: { sessionId: string; max?: number }) 
             <div key={tab.id} role="tabpanel" id={`terminal-panel-${tab.id}`} aria-labelledby={`terminal-tab-${tab.id}`}
               aria-hidden={!selected}
               className={cx("absolute inset-0", !selected && "invisible")}>
-              <Terminal sessionId={sessionId} active={selected} onShortcut={onShortcut} />
+              <Terminal
+                ref={(h) => { if (h) termRefs.current.set(tab.id, h); else termRefs.current.delete(tab.id); }}
+                sessionId={sessionId}
+                active={selected}
+                fontSize={fontSize}
+                onShortcut={onShortcut}
+              />
             </div>
           );
         })}

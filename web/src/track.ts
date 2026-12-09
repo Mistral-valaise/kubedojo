@@ -347,3 +347,36 @@ export function standing(progress: Progress | null | undefined, q: QuestionMeta)
   if (!p) return undefined;
   return q.type === "choice" ? p.latest : p.best;
 }
+
+/** All practicable questions of a track in domain order (matching the track page). */
+export function orderedQuestions(track: Track): QuestionMeta[] {
+  const list = (track.questions ?? []).filter(practicable);
+  const known = new Set(track.domains.map((d) => d.id));
+  return [
+    ...track.domains.flatMap((d) => list.filter((q) => q.domain === d.id)),
+    ...list.filter((q) => !known.has(q.domain)),
+  ];
+}
+
+export const LAST_QUESTION_PREFIX = "kubedojo.lastQuestion.";
+
+/** Remembers the most recently opened practice question for a track. */
+export function rememberLastQuestion(trackId: string, questionId: string): void {
+  if (!trackId || !questionId) return;
+  try {
+    localStorage.setItem(LAST_QUESTION_PREFIX + trackId, questionId);
+  } catch {
+    /* private browsing or storage full */
+  }
+}
+
+/** Returns the last active practice question ID for a track, or null. */
+export function lastQuestionOf(trackId: string): string | null {
+  if (!trackId) return null;
+  try {
+    const id = localStorage.getItem(LAST_QUESTION_PREFIX + trackId);
+    return id && id.trim() !== "" ? id : null;
+  } catch {
+    return null;
+  }
+}
