@@ -10,6 +10,25 @@ spec:
     - name: http
       port: {{ .Values.service.port }}
       targetPort: {{ ternary "proxy" "http" .Values.oidc.enabled }}
+---
+# Headless Service giving each sandbox Pod a stable DNS name matching its
+# per-session mTLS server certificate SAN.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "kubedojo.name" . }}-sandbox
+  labels: {{- include "kubedojo.labels" . | nindent 4 }}
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    app.kubernetes.io/name: kubedojo
+    app.kubernetes.io/component: sandbox
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  ports:
+    - name: docker
+      port: 2376
+      targetPort: 2376
 {{- if .Values.persistence.enabled }}
 ---
 apiVersion: v1

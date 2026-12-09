@@ -84,6 +84,8 @@ spec:
               value: {{ .Release.Name | quote }}
             - name: KUBEDOJO_OWNER_DEPLOYMENT
               value: {{ $name | quote }}
+            - name: KUBEDOJO_SANDBOX_SUBDOMAIN
+              value: "{{ $name }}-sandbox"
             {{- with .Values.sandbox.resources }}
             - name: KUBEDOJO_SANDBOX_CPU_REQUEST
               value: {{ .cpuRequest | quote }}

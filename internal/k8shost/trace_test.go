@@ -141,7 +141,7 @@ func TestTransportTracesWritesOnly(t *testing.T) {
 	}
 	parent.End(nil)
 
-	want := "work\n   POST /api/v1/namespaces/{namespace}/pods\n   DELETE /api/v1/namespaces/{namespace}/pods/{name}\n"
+	want := "work\n   POST /api/v1/namespaces/{namespace}/pods\n   DELETE /api/v1/namespaces/{namespace}/pods/{name}\n   DELETE /api/v1/namespaces/{namespace}/secrets/{name}\n"
 	if got := teltest.Shape(rec.Ended()); got != want {
 		t.Errorf("the trace has the shape\n%s\nwant\n%s", got, want)
 	}
@@ -153,7 +153,7 @@ func TestTransportTracesWritesOnly(t *testing.T) {
 	// A traced request carries its trace to the API server; a GET carries none.
 	mu.Lock()
 	defer mu.Unlock()
-	if len(traceparent) != 3 || traceparent[0] != "GET:" || !strings.HasPrefix(traceparent[1], "POST:00-") || !strings.HasPrefix(traceparent[2], "DELETE:00-") {
+	if len(traceparent) != 4 || traceparent[0] != "GET:" || !strings.HasPrefix(traceparent[1], "POST:00-") || !strings.HasPrefix(traceparent[2], "DELETE:00-") || !strings.HasPrefix(traceparent[3], "DELETE:00-") {
 		t.Errorf("traceparent headers: %v", traceparent)
 	}
 }
@@ -162,6 +162,7 @@ func TestRouteHidesNames(t *testing.T) {
 	for in, want := range map[string]string{
 		"/api/v1/namespaces/kubedojo/pods":                        "/api/v1/namespaces/{namespace}/pods",
 		"/api/v1/namespaces/kubedojo/pods/kd-sandbox-abc":         "/api/v1/namespaces/{namespace}/pods/{name}",
+		"/api/v1/namespaces/kubedojo/secrets/kd-sandbox-abc-tls":  "/api/v1/namespaces/{namespace}/secrets/{name}",
 		"/apis/apps/v1/namespaces/kubedojo/deployments/kubedojo":  "/apis/apps/v1/namespaces/{namespace}/deployments/{name}",
 		"/api/v1/namespaces/pods/pods/pods":                       "/api/v1/namespaces/{namespace}/pods/{name}",
 		"/healthz":                                                "/healthz",

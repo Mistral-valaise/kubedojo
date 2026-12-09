@@ -6,6 +6,8 @@ package dockerhost
 
 import (
 	"context"
+	"crypto/tls"
+	"net/http"
 	"os"
 	"os/exec"
 
@@ -18,8 +20,13 @@ type Host struct {
 	// Endpoint is a DOCKER_HOST value (e.g. tcp://10.1.2.3:2376). Empty means
 	// "whatever the local environment / docker context resolves to".
 	Endpoint string
-	// CertPath enables TLS verification against the endpoint when set.
+	// CertPath enables TLS verification against the endpoint when set
+	// (used by CLI tools via DOCKER_TLS_VERIFY=1 and DOCKER_CERT_PATH, and as
+	// fallback by Client when TLSConfig is nil).
 	CertPath string
+	// TLSConfig, when set, configures mTLS for Engine API clients returned by
+	// Client (including custom ServerName verification when dialing by IP).
+	TLSConfig *tls.Config
 }
 
 // Local returns the Docker endpoint of the machine kubedojo runs on.
@@ -59,10 +66,20 @@ func (h Host) Client() (*client.Client, error) {
 			opts = append(opts, client.WithHost(sock))
 		}
 	default:
-		opts = append(opts, client.WithHost(h.Endpoint))
-		if h.CertPath != "" {
-			opts = append(opts, client.WithTLSClientConfig(
-				h.CertPath+"/ca.pem", h.CertPath+"/cert.pem", h.CertPath+"/key.pem"))
+		if h.TLSConfig != nil {
+			opts = append(opts,
+				client.WithHTTPClient(&http.Client{
+					Transport:     &http.Transport{TLSClientConfig: h.TLSConfig.Clone()},
+					CheckRedirect: client.CheckRedirect,
+				}),
+				client.WithHost(h.Endpoint),
+			)
+		} else {
+			opts = append(opts, client.WithHost(h.Endpoint))
+			if h.CertPath != "" {
+				opts = append(opts, client.WithTLSClientConfig(
+					h.CertPath+"/ca.pem", h.CertPath+"/cert.pem", h.CertPath+"/key.pem"))
+			}
 		}
 	}
 	return client.New(opts...)
