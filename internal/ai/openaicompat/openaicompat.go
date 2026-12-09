@@ -100,7 +100,7 @@ func NameFor(base *url.URL) string {
 	case is("api.groq.com"):
 		return "groq"
 	case is("api.mistral.ai"):
-		return "mistral"
+		return "mistral_ai"
 	case is("api.deepseek.com"):
 		return "deepseek"
 	case is("api.x.ai"):
