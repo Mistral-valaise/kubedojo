@@ -310,6 +310,33 @@
         }
       }
     },
+    "admin": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "users": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          ],
+          "description": "Comma-separated user IDs or list of user IDs granted hosted admin privileges."
+        },
+        "groupHeader": {
+          "type": "string"
+        },
+        "group": {
+          "type": "string"
+        }
+      }
+    },
     "assistant": {
       "type": "object",
       "additionalProperties": false,
@@ -432,6 +459,20 @@
         },
         "adminSecret": {
           "type": "string"
+        },
+        "networkPolicy": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "grafanaPeers": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            }
+          }
         }
       }
     },

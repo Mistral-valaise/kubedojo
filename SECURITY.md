@@ -72,10 +72,11 @@ What hosted mode relies on, and where that ends:
 | Protection | What it does | What it does not do |
 |---|---|---|
 | OIDC login | only people your identity provider admits get sessions; each has their own | limit what an admitted user can do |
-| NetworkPolicy of the sandboxes | only the server reaches a sandbox's Docker daemon; sandboxes do not reach private addresses | protect when the CNI does not enforce policies, against processes with host networking on the node, or for IPv6. A node's public address must be listed by hand (`extraExceptCIDRs`) |
-| Docker daemon of a sandbox | listens on TCP 2375 **without authentication or TLS** | protect itself: whoever reaches the port is root in the sandbox and, through it, on the node. Mutual TLS is planned |
+| Hosted admin role (`admin.users` / `admin.groupHeader` + `admin.group`) | restricts runtime AI settings updates, cross-user session termination (`/api/admin/sessions`), and question ratings (`/api/admin/ratings`) to designated admins (strictly `403` for non-admins); API keys stay write-only | replace OIDC/proxy authentication: the proxy must strip untrusted client headers |
+| NetworkPolicy of the sandboxes & LGTM | only the server reaches a sandbox's Docker daemon (TCP 2376) and LGTM OTLP endpoints (TCP 4317/4318); sandboxes are blocked from IPv4 and IPv6 private/link-local/loopback ranges (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `169.254.0.0/16`, `100.64.0.0/10`, `fc00::/7`, `fe80::/10`, `::1/128`) | protect when the CNI does not enforce policies or against processes with host networking on the node. A node's public address must be listed by hand (`extraExceptCIDRs`) |
+| Docker daemon of a sandbox | listens on TCP 2376 with **per-session ephemeral mTLS** (private CA + client/server certificates generated per sandbox; unauthenticated connections are rejected) | stop a user who already has a shell inside their own privileged sandbox from becoming root on the sandbox node |
 | Resource limits of a sandbox | CPU, memory and disk of one session are bounded (cgroup v2 nodes) | stop a user who is root on the node from leaving the cgroup |
-| ServiceAccount of the server | Pods in its own Namespace, and reading its own Deployment | contain a compromised server: creating Pods in a Namespace that admits privileged ones is root on the nodes |
+| ServiceAccount of the server | Pods, per-session mTLS Secrets in its own Namespace, and reading its own Deployment | contain a compromised server: creating Pods in a Namespace that admits privileged ones is root on the nodes |
 | `/lib/modules` | mounted read-only from the node into every sandbox | hide the node's kernel modules from a session |
 
 `kubedojo doctor --kubernetes --deep` checks before an installation that privileged Pods are
@@ -116,12 +117,12 @@ model server you configured: Anthropic, another provider, or a model on your own
 | What | How it is handled |
 |---|---|
 | What is sent | the task, the results of the checks, the hints you opened, the solution only if you viewed it, your note, and a read-only look at the sandbox (a fixed snapshot, plus fixed commands for failing checks). Never files on a deny list such as keys, kubeconfigs and tokens; outputs are redacted the way check outputs are |
-| What the model may do | nothing. It runs no command and calls no tool; the server gathers the context itself, from templates the content defines |
-| Text from the sandbox | is marked as data in the prompt and cannot close its block. A model can still be misled by what it reads: treat an answer as advice, not as fact |
-| The API key | stored in `settings.json` (mode `0600`) or taken from the environment. No endpoint returns it, only that one is set and its last four characters. It is in no log line, span or metric. There is no command-line flag for it |
+| What the model may do | call up to 4 allowlisted read-only inspection tools per turn (`kubectl_get`, `kubectl_describe`, `kubectl_logs`, `read_file`, `list_dir`) when a sandbox is active (skipped for theory-only MCQ questions). Arbitrary shell execution is never allowed: parameters are strictly regex-validated, Secrets and credential/PKI/`/proc`/kubeconfig/SSH paths are denied, every call times out at 5 s and is capped at 8 KiB redacted output |
+| Text from the sandbox | is marked as data in the prompt and cannot close its block. A model can still be misled by what it reads: treat an answer as advice, not as fact. AI-rendered Markdown code blocks never auto-run commands in the terminal |
+| The API key | stored in `settings.json` (mode `0600`) or taken from the environment. No endpoint returns it; local mode shows at most its last four characters, and hosted mode never returns even the last four characters. It is in no log line, span or metric. There is no command-line flag for it |
 | Where requests may go | `http` and `https` only. The address is checked when the connection is made, after name resolution: link-local addresses (cloud metadata) are always refused, redirects are not followed, plain `http` is allowed only for loopback and private addresses |
 | A key and its server | a stored key belongs to one provider and one server: changing either without a new key removes it. A key from the environment locks both, so the UI cannot point it elsewhere |
-| Hosted mode | the settings cannot be changed through the UI or the API; `settings.json` is not read |
+| Hosted mode | read-only for learners (`403` on writes). When hosted admins are configured (`--admin-users` or `--admin-group-header` + `--admin-group`), admins may update unlocked settings in `settings.json`, manage active sessions, and view question ratings; fields set by flags or environment remain locked |
 | Traces | provider, model, token counts and timing are always recorded. Prompts and answers only with `--ai-trace-content=on`, or with the bundled local stack; never by default for another telemetry endpoint or in hosted mode. The model server receives no trace headers |
 | Limits | 10 messages a minute per user, one answer per question and four in all at a time, and not during a running exam |
 

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import type { Settings, SettingsPatch, SettingsTest } from "../api";
+import type { AdminRatingsResponse, AdminSessionsResponse, Settings, SettingsPatch, SettingsTest } from "../api";
 
 const providers: Settings["providers"] = [
   { id: "anthropic", label: "Anthropic", needsKey: true, defaultModel: "claude-opus-5-5" },
@@ -37,12 +37,17 @@ const server = {
   // A test that the test case answers itself.
   holdTest: false, releaseTest: null as null | (() => void),
   configCalls: 0,
+  hosted: false,
+  isAdmin: false,
+  adminSessions: { sessions: [], capacity: { used: 0, limit: 3 } } as AdminSessionsResponse,
+  adminRatings: { ratings: [], total: 0 } as AdminRatingsResponse,
+  terminated: [] as string[],
 };
 
 vi.mock("../api", async (original) => ({
   ...(await original<typeof import("../api")>()),
   api: {
-    config: async () => { server.configCalls++; return { version: "0.5.0", user: "", maxTerminals: 4 }; },
+    config: async () => { server.configCalls++; return { version: "0.5.0", user: server.hosted ? "alice" : "", maxTerminals: 4, hosted: server.hosted, isAdmin: server.isAdmin }; },
     settings: async () => { if (server.loadError) throw server.loadError; return server.settings; },
     saveSettings: async (patch: SettingsPatch) => {
       server.saved.push(patch);
@@ -56,7 +61,7 @@ vi.mock("../api", async (original) => ({
         baseURL: patch.baseURL === undefined ? a.baseURL : file(patch.baseURL),
         apiKey: patch.apiKey === undefined ? a.apiKey
           : patch.apiKey === "" ? { set: false, source: "default", locked: false }
-            : { set: true, last4: patch.apiKey.slice(-4), source: "file", locked: false },
+            : { set: true, last4: server.hosted ? undefined : patch.apiKey.slice(-4), source: "file", locked: false },
       } };
       return server.settings;
     },
@@ -66,6 +71,16 @@ vi.mock("../api", async (original) => ({
       if (server.testError) throw server.testError;
       return server.testResult;
     },
+    adminSessions: async () => server.adminSessions,
+    adminTerminateSession: async (id: string) => {
+      server.terminated.push(id);
+      server.adminSessions = {
+        ...server.adminSessions,
+        sessions: server.adminSessions.sessions.filter((s) => s.id !== id),
+      };
+      return { status: "destroying" };
+    },
+    adminRatings: async () => server.adminRatings,
   },
 }));
 
@@ -91,6 +106,10 @@ beforeEach(() => {
   Object.assign(server, {
     settings: fixture(), loadError: null, saved: [], tested: [], saveError: null, testError: null,
     testResult: { ok: true, provider: "ollama", model: "llama3.2", latencyMs: 412 }, holdTest: false, releaseTest: null, configCalls: 0,
+    hosted: false, isAdmin: false,
+    adminSessions: { sessions: [], capacity: { used: 0, limit: 3 } },
+    adminRatings: { ratings: [], total: 0 },
+    terminated: [],
   });
   resetConfigCache();
 });
@@ -497,5 +516,49 @@ describe("SettingsPage", () => {
     expect(within(screen.getByRole("navigation", { name: "Breadcrumb" })).getByText("Settings").getAttribute("aria-current")).toBe("page");
     expect(screen.getByRole("link", { name: "Settings" }).getAttribute("href")).toBe("/settings");
     expect(screen.getByRole("contentinfo")).toBeTruthy();
+  });
+
+  it("shows the Administration panel and unlocks Settings for hosted admins", async () => {
+    server.hosted = true;
+    server.isAdmin = true;
+    server.settings = fixture({ apiKey: { set: true, source: "file", locked: false } }, { writable: true, hosted: true });
+    server.adminSessions = {
+      capacity: { used: 1, limit: 4 },
+      sessions: [
+        { id: "ses-bob", owner: "bob", track: "cka", mode: "practice", status: "ready", createdAt: "2026-12-09T10:00:00Z", idleSeconds: 125 },
+      ],
+    };
+    server.adminRatings = {
+      total: 2,
+      ratings: [
+        { track: "cka", questionId: "q1", average: 2.5, count: 2, comments: [{ stars: 2, comment: "Unclear check", at: "2026-12-09T10:00:00Z" }] },
+      ],
+    };
+    await open();
+
+    // Settings form is editable for hosted admins and does not leak key last4.
+    expect(screen.getByRole("button", { name: "Save" })).toBeTruthy();
+    expect(screen.getByText(/Configured by administrators for this hosted kubedojo/)).toBeTruthy();
+    expect(keyRow().textContent).not.toContain("••••");
+
+    // Administration section shows active sessions and ratings overview.
+    expect(await screen.findByRole("heading", { name: "Administration" })).toBeTruthy();
+    expect(await screen.findByText("1 / 4 sandboxes")).toBeTruthy();
+    expect(screen.getByText("bob")).toBeTruthy();
+    expect(screen.getByText("cka/q1")).toBeTruthy();
+    expect(screen.getByText("2★ Unclear check")).toBeTruthy();
+
+    // Terminating a session invokes the admin endpoint and reloads the list.
+    fireEvent.click(screen.getByRole("button", { name: "Terminate session ses-bob" }));
+    await waitFor(() => expect(server.terminated).toEqual(["ses-bob"]));
+    expect(await screen.findByText("No active sessions.")).toBeTruthy();
+  });
+
+  it("hides the Administration panel for hosted non-admins", async () => {
+    server.hosted = true;
+    server.isAdmin = false;
+    server.settings = fixture({}, { writable: false, hosted: true });
+    await open();
+    expect(screen.queryByRole("heading", { name: "Administration" })).toBeNull();
   });
 });

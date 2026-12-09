@@ -90,7 +90,11 @@ func (s *Server) getSettings(w http.ResponseWriter, r *http.Request) {
 	if s.noAssistant(w) {
 		return
 	}
-	writeJSON(w, 200, viewSettings(s.Assistant.Settings()))
+	v := viewSettings(s.Assistant.Settings())
+	if s.isHosted() && !s.isAdmin(r) {
+		v.Writable = false
+	}
+	writeJSON(w, 200, v)
 }
 
 // settingsBody is the body of PUT /api/settings and POST /api/settings/test.
@@ -129,6 +133,10 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 	if s.noAssistant(w) || !jsonBody(w, r) {
 		return
 	}
+	if s.isHosted() && !s.isAdmin(r) {
+		writeCoded(w, http.StatusForbidden, assistant.CodeHosted, "The assistant of this server is configured by its deployment (flags and environment) and cannot be changed here.", nil)
+		return
+	}
 	var body settingsBody
 	if !s.decodeRequired(w, r, &body, 16<<10) {
 		return
@@ -143,6 +151,10 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) testSettings(w http.ResponseWriter, r *http.Request) {
 	if s.noAssistant(w) || !jsonBody(w, r) {
+		return
+	}
+	if s.isHosted() && !s.isAdmin(r) {
+		writeCoded(w, http.StatusForbidden, assistant.CodeHosted, "The assistant of this server is configured by its deployment (flags and environment) and cannot be changed here.", nil)
 		return
 	}
 	var body settingsBody

@@ -74,7 +74,7 @@ func cmdDoctor(ctx context.Context, args []string) error {
 	namespace := fl.String("namespace", "kubedojo", "--kubernetes: the Namespace kubedojo is installed into")
 	sessions := fl.Int("max-sessions", 5, "--kubernetes: how many sessions must fit (the chart's maxSessions)")
 	deep := fl.Bool("deep", false, "--kubernetes: also prove that NetworkPolicies are enforced (starts two small Pods)")
-	arch := fl.String("sandbox-arch", "amd64", "--kubernetes: architecture of the sandbox host image; the published one is amd64. \"any\" if you built your own")
+	arch := fl.String("sandbox-arch", "amd64,arm64", "--kubernetes: supported architecture(s) of the sandbox host image, comma-separated (published images support amd64,arm64; \"any\" skips the check)")
 	hosted := fl.Bool("hosted", false, "inside the server's Pod: start a probe sandbox and prove that it works")
 	cluster := fl.Bool("cluster", false, "--hosted: also create a cluster in the probe sandbox (about a minute)")
 	if err := fl.Parse(args); err != nil {

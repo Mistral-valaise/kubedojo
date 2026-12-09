@@ -33,11 +33,15 @@ spec:
             httpGet: {path: /v2/, port: registry}
           securityContext:
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             capabilities: {drop: [ALL]}
           resources: {{- toYaml .Values.registryCache.resources | nindent 12 }}
           volumeMounts:
             - {name: data, mountPath: /var/lib/registry}
+            - {name: tmp, mountPath: /tmp}
       volumes:
+        - name: tmp
+          emptyDir: {}
         - name: data
           {{- if .Values.registryCache.persistence.enabled }}
           persistentVolumeClaim: {claimName: {{ $name }}}

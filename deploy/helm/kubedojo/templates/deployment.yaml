@@ -112,6 +112,25 @@ spec:
             - name: KUBEDOJO_SANDBOX_PULL_SECRET
               value: {{ .name | quote }}
             {{- end }}{{ end }}
+            {{- $admin := default dict .Values.admin }}
+            {{- $adminUsers := "" }}
+            {{- if kindIs "slice" $admin.users }}
+            {{- $adminUsers = join "," $admin.users }}
+            {{- else if $admin.users }}
+            {{- $adminUsers = toString $admin.users }}
+            {{- end }}
+            {{- if $adminUsers }}
+            - name: KUBEDOJO_ADMIN_USERS
+              value: {{ $adminUsers | quote }}
+            {{- end }}
+            {{- with $admin.groupHeader }}
+            - name: KUBEDOJO_ADMIN_GROUP_HEADER
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with $admin.group }}
+            - name: KUBEDOJO_ADMIN_GROUP
+              value: {{ . | quote }}
+            {{- end }}
             {{- if or .Values.assistant.enabled .Values.assistant.existingSecret }}
             - name: KUBEDOJO_AI
               value: "true"

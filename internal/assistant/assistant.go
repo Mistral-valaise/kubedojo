@@ -199,7 +199,11 @@ type Status struct {
 // or the configured provider id while there is none.
 func (s *Service) Status() Status {
 	p, eff := s.cfg.Holder.Current()
-	st := Status{Enabled: eff.Enabled.Value, Configured: p != nil, Provider: eff.Provider.Value, Model: eff.Model.Value, Writable: !eff.Hosted}
+	writable := !eff.Hosted
+	if s.cfg.Settings != nil {
+		writable = s.cfg.Settings.Writable()
+	}
+	st := Status{Enabled: eff.Enabled.Value, Configured: p != nil, Provider: eff.Provider.Value, Model: eff.Model.Value, Writable: writable}
 	if p != nil {
 		st.Provider, st.Model = p.Name(), p.Model()
 	}

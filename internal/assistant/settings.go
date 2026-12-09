@@ -52,7 +52,11 @@ func TraceContent(eff settings.Effective, localStack bool) (on bool, reason stri
 
 func (s *Service) view() SettingsView {
 	p, eff := s.cfg.Holder.Current()
-	v := SettingsView{Effective: eff, Configured: p != nil, Problem: s.cfg.Holder.Problem(), Writable: !eff.Hosted, Providers: providers.List()}
+	writable := !eff.Hosted
+	if s.cfg.Settings != nil {
+		writable = s.cfg.Settings.Writable()
+	}
+	v := SettingsView{Effective: eff, Configured: p != nil, Problem: s.cfg.Holder.Problem(), Writable: writable, Providers: providers.List()}
 	v.TraceContent, v.TraceReason = TraceContent(eff, s.cfg.LocalStack)
 	return v
 }

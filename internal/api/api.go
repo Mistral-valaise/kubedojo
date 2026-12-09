@@ -33,6 +33,14 @@ type Server struct {
 	// UserHeader names a trusted reverse-proxy header carrying the user
 	// identity (hosted mode behind an OIDC proxy). Empty = single local user.
 	UserHeader string
+	// Hosted marks a shared deployment (true when behind an auth proxy or using Kubernetes sandboxes).
+	Hosted bool
+	// AdminUsers lists user IDs (matching UserHeader) granted admin privileges in hosted mode.
+	AdminUsers []string
+	// AdminGroupHeader names a trusted header carrying the user's groups (e.g. X-Auth-Request-Groups).
+	AdminGroupHeader string
+	// AdminGroup is the group name required in AdminGroupHeader for hosted admin privileges.
+	AdminGroup string
 	// AllowedOrigins are extra WebSocket origin patterns (dev server).
 	AllowedOrigins []string
 	// OnReject is called with a reason of package httpsec when a request is
@@ -92,6 +100,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/sessions/{id}/questions/{q}/solution", s.solution)
 	s.registerAssistant(mux)
 	s.registerSettings(mux)
+	s.registerAdmin(mux)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { writeErr(w, 404, "not found") })
 	mux.Handle("/", s.spa())
 	if s.UserHeader != "" {
@@ -196,9 +205,20 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) *session.Sessio
 
 func (s *Server) config(w http.ResponseWriter, r *http.Request) {
 	var st assistant.Status
+	hosted := s.isHosted()
+	admin := s.isAdmin(r)
 	if s.Assistant != nil {
 		st = s.Assistant.Status()
+		if hosted && !admin {
+			st.Writable = false
+		}
 	}
-	writeJSON(w, 200, map[string]any{"version": s.Version, "assistant": st,
-		"user": s.owner(r), "maxTerminals": s.Sessions.MaxTerminals()})
+	writeJSON(w, 200, map[string]any{
+		"version":      s.Version,
+		"assistant":    st,
+		"user":         s.owner(r),
+		"maxTerminals": s.Sessions.MaxTerminals(),
+		"hosted":       hosted,
+		"isAdmin":      admin,
+	})
 }

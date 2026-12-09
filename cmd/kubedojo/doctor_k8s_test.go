@@ -33,7 +33,7 @@ func texts(fs []finding, level string) string {
 	return strings.Join(out, "\n")
 }
 
-var defaults = clusterNeeds{sessions: 5, cpu: "1", memory: "3Gi", disk: "10Gi", sandboxArchitecture: "amd64"}
+var defaults = clusterNeeds{sessions: 5, cpu: "1", memory: "3Gi", disk: "10Gi", sandboxArchitecture: "amd64,arm64"}
 
 func TestNodesWithRoom(t *testing.T) {
 	fs := checkNodes(nodes(t, oneNode), podList{}, defaults)
@@ -69,15 +69,26 @@ func TestNodesCountWhatIsAlreadyRequested(t *testing.T) {
 }
 
 func TestNodesThatCannotTakeSandboxes(t *testing.T) {
-	// The published sandbox host image is amd64.
+	// Published sandbox host images support both amd64 and arm64.
 	arm := strings.Replace(oneNode, `"amd64"`, `"arm64"`, 1)
-	if fail := texts(checkNodes(nodes(t, arm), podList{}, defaults), "fail"); !strings.Contains(fail, "arm64") || !strings.Contains(fail, "make sandbox-host") {
-		t.Errorf("an arm64 node passes, or the failure does not say what to do: %s", fail)
+	if fail := texts(checkNodes(nodes(t, arm), podList{}, defaults), "fail"); fail != "" {
+		t.Errorf("an arm64 node fails with default multi-arch sandbox image: %s", fail)
+	}
+	// An unsupported architecture fails with actionable guidance.
+	s390x := strings.Replace(oneNode, `"amd64"`, `"s390x"`, 1)
+	if fail := texts(checkNodes(nodes(t, s390x), podList{}, defaults), "fail"); !strings.Contains(fail, "s390x") || !strings.Contains(fail, "make sandbox-host") {
+		t.Errorf("an s390x node passes, or the failure does not say what to do: %s", fail)
+	}
+	// Restricting sandboxArchitecture to amd64 rejects arm64.
+	amdOnly := defaults
+	amdOnly.sandboxArchitecture = "amd64"
+	if fail := texts(checkNodes(nodes(t, arm), podList{}, amdOnly), "fail"); !strings.Contains(fail, "arm64") {
+		t.Errorf("arm64 passed when restricted to amd64: %s", fail)
 	}
 	any := defaults
 	any.sandboxArchitecture = ""
-	if fail := texts(checkNodes(nodes(t, arm), podList{}, any), "fail"); fail != "" {
-		t.Errorf("an arm64 node fails although any architecture was allowed: %s", fail)
+	if fail := texts(checkNodes(nodes(t, s390x), podList{}, any), "fail"); fail != "" {
+		t.Errorf("an s390x node fails although any architecture was allowed: %s", fail)
 	}
 	// A node selector that matches nothing.
 	sel := defaults

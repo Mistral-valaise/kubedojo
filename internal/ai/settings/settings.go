@@ -139,8 +139,11 @@ type Inputs struct {
 	Flags map[string]string
 	// LookupEnv is os.LookupEnv.
 	LookupEnv func(string) (string, bool)
-	// Hosted: never read or write the settings file.
+	// Hosted: never read or write the settings file unless AdminWritable is also true.
 	Hosted bool
+	// AdminWritable allows reading and writing settings.json in hosted mode
+	// when an admin role is configured. The HTTP layer enforces admin authorization.
+	AdminWritable bool
 	// Dir is the data directory.
 	Dir string
 	// CheckURL validates a base URL that arrives through the settings API.
@@ -187,7 +190,7 @@ func New(in Inputs) *Resolver {
 		in.LookupEnv = func(string) (string, bool) { return "", false }
 	}
 	r := &Resolver{in: in}
-	if !in.Hosted && in.Dir != "" {
+	if r.Writable() && in.Dir != "" {
 		raw, err := os.ReadFile(r.path())
 		switch {
 		case errors.Is(err, os.ErrNotExist):
@@ -209,8 +212,11 @@ func (r *Resolver) path() string { return filepath.Join(r.in.Dir, FileName) }
 // LoadError is why the settings file was ignored, or nil.
 func (r *Resolver) LoadError() error { return r.loadErr }
 
-// Hosted reports whether the settings can be changed at run time at all.
+// Hosted reports whether the server is a shared hosted deployment.
 func (r *Resolver) Hosted() bool { return r.in.Hosted }
+
+// Writable reports whether the settings file may be read and updated at run time.
+func (r *Resolver) Writable() bool { return !r.in.Hosted || r.in.AdminWritable }
 
 // Effective resolves the settings in force.
 func (r *Resolver) Effective() Effective {
@@ -273,7 +279,7 @@ func keyEnv(provider string) []string {
 // resolve applies the precedence to one state of the settings file.
 func (r *Resolver) resolve(file fileData) Effective {
 	f := file.Assistant
-	if r.in.Hosted {
+	if !r.Writable() {
 		f = fileAssistant{}
 	}
 	e := Effective{Hosted: r.in.Hosted}
@@ -448,7 +454,7 @@ func clean(field, v string, max int) (string, *FieldError) {
 // A patch may repeat the value a locked field already has: a form that sends
 // every field is not refused for the ones it did not change.
 func (r *Resolver) apply(p Patch) (fileData, Effective, error) {
-	if r.in.Hosted {
+	if !r.Writable() {
 		return fileData{}, Effective{}, ErrHosted
 	}
 	cur := r.resolve(r.file)

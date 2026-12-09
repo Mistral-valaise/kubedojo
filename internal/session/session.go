@@ -1454,13 +1454,27 @@ func clone(s *Session) *Session {
 	return c
 }
 
-// List returns all live sessions, newest first.
+// List returns all live sessions of owner, newest first.
 func (m *Manager) List(owner string) []*Session {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	var out []*Session
 	for _, s := range m.byID {
 		if s.Status != StatusDestroyed && s.Owner == owner {
+			out = append(out, clone(s))
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt.After(out[j].CreatedAt) })
+	return out
+}
+
+// ListAll returns all live sessions across all owners, newest first, cloned without secrets.
+func (m *Manager) ListAll() []*Session {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []*Session
+	for _, s := range m.byID {
+		if s.Status != StatusDestroyed {
 			out = append(out, clone(s))
 		}
 	}

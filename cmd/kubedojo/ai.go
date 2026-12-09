@@ -79,12 +79,22 @@ func hosted(p serverParts) bool {
 	return p.userHeader != "" || p.sandboxHost == "kubernetes"
 }
 
+func hasAdmin(p serverParts) bool {
+	return len(p.adminUsers) > 0 || (p.adminGroupHeader != "" && p.adminGroup != "")
+}
+
 // assistant builds the assistant the flags, the environment and (on a local
-// server) the settings file configure. It always returns a service: one that
-// is switched off says so through the API and can be switched on there.
+// server, or a hosted server with admins configured) the settings file configure.
+// It always returns a service: one that is switched off says so through the API
+// and can be switched on there.
 func (f *aiFlags) assistant(p serverParts) *assistant.Service {
 	factory := providers.Factory{Guard: netguard.Policy{SelfAddr: p.addr}}
-	resolver := settings.New(settings.Inputs{Flags: f.given(), LookupEnv: os.LookupEnv, Hosted: hosted(p), Dir: p.dataDir, CheckURL: factory.CheckURL})
+	isHosted := hosted(p)
+	resolver := settings.New(settings.Inputs{
+		Flags: f.given(), LookupEnv: os.LookupEnv,
+		Hosted: isHosted, AdminWritable: isHosted && hasAdmin(p),
+		Dir: p.dataDir, CheckURL: factory.CheckURL,
+	})
 	if err := resolver.LoadError(); err != nil {
 		p.log.Warn("assistant: the settings file is ignored", "err", err)
 	}

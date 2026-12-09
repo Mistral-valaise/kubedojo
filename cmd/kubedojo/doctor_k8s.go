@@ -137,7 +137,19 @@ type clusterNeeds struct {
 	cpu, memory, disk   string // requests of one sandbox
 	selector            map[string]string
 	toleration          string
-	sandboxArchitecture string // architecture of the sandbox host image; empty for any
+	sandboxArchitecture string // comma-separated architectures of the sandbox host image; empty for any
+}
+
+func archSupported(nodeArch, allowed string) bool {
+	if allowed == "" || allowed == "any" {
+		return true
+	}
+	for _, a := range strings.Split(allowed, ",") {
+		if strings.TrimSpace(a) == nodeArch {
+			return true
+		}
+	}
+	return false
 }
 
 // privateRanges are the destinations the chart's NetworkPolicy keeps sandboxes
@@ -214,8 +226,8 @@ func checkNodes(nodes nodeList, pods podList, need clusterNeeds) []finding {
 		}
 		eligible++
 		add("ok", "node %s: %s, kernel %s, %s, kubelet %s", n.Metadata.Name, info.Architecture, info.KernelVersion, info.ContainerRuntimeVersion, info.KubeletVersion)
-		if need.sandboxArchitecture != "" && info.Architecture != need.sandboxArchitecture {
-			add("fail", "node %s is %s, but the published sandbox host image is %s only. Build it for %s (make sandbox-host) and set sandbox.image, or use %s nodes",
+		if !archSupported(info.Architecture, need.sandboxArchitecture) {
+			add("fail", "node %s is %s, but the sandbox host image supports %s only. Build it for %s (make sandbox-host) and set sandbox.image, or use %s nodes",
 				n.Metadata.Name, info.Architecture, need.sandboxArchitecture, info.Architecture, need.sandboxArchitecture)
 		}
 		u := requested[n.Metadata.Name]
