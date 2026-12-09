@@ -34,7 +34,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: {node-version: 26, cache: npm, cache-dependency-path: tools/semantic-release/package-lock.json}
       - run: npm ci --ignore-scripts --prefix tools/semantic-release
       - run: npm test --prefix tools/semantic-release
@@ -51,7 +51,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: {node-version: 26, cache: npm, cache-dependency-path: tools/semantic-release/package-lock.json}
       - run: npm ci --ignore-scripts --prefix tools/semantic-release
       - run: npm test --prefix tools/semantic-release
@@ -81,7 +81,7 @@ jobs:
         with:
           ref: ${{ needs.preview.outputs.sha }}
           fetch-depth: 0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: {node-version: 26, cache: npm, cache-dependency-path: tools/semantic-release/package-lock.json}
       - run: npm ci --ignore-scripts --prefix tools/semantic-release
       - name: Require green main CI and security scans
