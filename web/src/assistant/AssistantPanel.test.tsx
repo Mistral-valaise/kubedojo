@@ -17,7 +17,7 @@ const stored = (id: number, role: "user" | "assistant", content: string, partial
 vi.mock("../api", async (original) => ({
   ...(await original<typeof import("../api")>()),
   api: {
-    config: async () => ({ version: "test", tutor: false, user: "", maxTerminals: 1, ...(server.status ? { assistant: server.status } : {}) }),
+    config: async () => ({ version: "test", user: "", maxTerminals: 1, ...(server.status ? { assistant: server.status } : {}) }),
     assistantHistory: async () => { server.historyCalls++; return { messages: server.stored, limits: { turns: 20, messageChars: 4000 } }; },
     assistantClear: async () => { server.cleared++; server.stored = []; },
   },

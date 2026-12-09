@@ -42,7 +42,7 @@ const server = {
 vi.mock("../api", async (original) => ({
   ...(await original<typeof import("../api")>()),
   api: {
-    config: async () => { server.configCalls++; return { version: "0.5.0", tutor: false, user: "", maxTerminals: 4 }; },
+    config: async () => { server.configCalls++; return { version: "0.5.0", user: "", maxTerminals: 4 }; },
     settings: async () => { if (server.loadError) throw server.loadError; return server.settings; },
     saveSettings: async (patch: SettingsPatch) => {
       server.saved.push(patch);

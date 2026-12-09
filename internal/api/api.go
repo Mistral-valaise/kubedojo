@@ -199,7 +199,6 @@ func (s *Server) config(w http.ResponseWriter, r *http.Request) {
 	if s.Assistant != nil {
 		st = s.Assistant.Status()
 	}
-	// "tutor" is what clients before 0.5 look at: whether asking is possible.
-	writeJSON(w, 200, map[string]any{"version": s.Version, "tutor": st.Enabled && st.Configured, "assistant": st,
+	writeJSON(w, 200, map[string]any{"version": s.Version, "assistant": st,
 		"user": s.owner(r), "maxTerminals": s.Sessions.MaxTerminals()})
 }

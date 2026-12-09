@@ -368,11 +368,14 @@ func TestQuizExamOverHTTP(t *testing.T) {
 		t.Errorf("running exam: %s", raw)
 	}
 	a.sealed("the session list", a.ok("GET", "/api/sessions", ""))
-	for _, path := range []string{"/questions/a1/check", "/questions/a1/tutor"} {
-		if code, raw := a.call("POST", base+path, ""); code != 409 && code != 404 {
-			t.Errorf("POST %s during the exam = %d %s", path, code, raw)
+	for _, tc := range []struct{ path, body string }{
+		{"/questions/a1/check", ""},
+		{"/questions/a1/assistant", `{"message":"x"}`},
+	} {
+		if code, raw := a.call("POST", base+tc.path, tc.body); code != 409 && code != 404 {
+			t.Errorf("POST %s during the exam = %d %s", tc.path, code, raw)
 		} else {
-			a.sealed(path, raw)
+			a.sealed(tc.path, raw)
 		}
 	}
 	code, raw := a.call("GET", base+"/questions/a1/solution", "")

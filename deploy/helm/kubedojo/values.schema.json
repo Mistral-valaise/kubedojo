@@ -337,18 +337,6 @@
         }
       }
     },
-    "tutor": {
-      "type": "object",
-      "description": "Deprecated: use assistant.existingSecret and assistant.model.",
-      "properties": {
-        "existingSecret": {
-          "type": "string"
-        },
-        "model": {
-          "type": "string"
-        }
-      }
-    },
     "telemetry": {
       "type": "object",
       "properties": {

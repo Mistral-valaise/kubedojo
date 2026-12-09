@@ -9,7 +9,7 @@ vi.mock("../api", () => ({ api: { config: () => config() } }));
 import { resetConfigCache } from "../config";
 import { HeaderPager, WorkspaceHeader } from "./WorkspaceHeader";
 
-beforeEach(() => { config.mockReset().mockResolvedValue({ version: "0.5.0", tutor: false, user: "", maxTerminals: 4 }); resetConfigCache(); });
+beforeEach(() => { config.mockReset().mockResolvedValue({ version: "0.5.0", user: "", maxTerminals: 4 }); resetConfigCache(); });
 afterEach(cleanup);
 
 const show = (ui: ReactElement) => render(<MemoryRouter>{ui}</MemoryRouter>);

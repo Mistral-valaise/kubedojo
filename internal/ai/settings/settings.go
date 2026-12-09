@@ -346,7 +346,7 @@ func (r *Resolver) resolve(file fileData) Effective {
 	e.Model = Field[string]{Value: defaultModel(provider), Source: SourceDefault}
 	if v, ok := r.flag("ai-model"); ok {
 		e.Model = Field[string]{Value: v, Source: SourceFlag, LockedBy: "--ai-model"}
-	} else if v, name, ok := r.env("KUBEDOJO_AI_MODEL", "KUBEDOJO_TUTOR_MODEL"); ok {
+	} else if v, name, ok := r.env("KUBEDOJO_AI_MODEL"); ok {
 		e.Model = Field[string]{Value: v, Source: SourceEnv, LockedBy: name}
 	} else if f.Model != "" && fileApplies {
 		e.Model = Field[string]{Value: f.Model, Source: SourceFile}

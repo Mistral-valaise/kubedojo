@@ -82,8 +82,7 @@ export interface Progress {
  * server, where the settings are flags and environment.
  */
 export interface AssistantStatus { enabled: boolean; configured: boolean; provider: string; model: string; writable: boolean }
-/** `tutor` is `assistant.enabled && assistant.configured`, for clients before 0.5. `assistant` is missing on older servers. */
-export interface Config { version: string; tutor: boolean; user: string; maxTerminals: number; assistant?: AssistantStatus }
+export interface Config { version: string; user: string; maxTerminals: number; assistant?: AssistantStatus }
 
 /** One stored message of the conversation of a question. `partial` marks an answer that was cut short. */
 export interface AssistantMessage { id: number; role: "user" | "assistant"; content: string; at: string; partial: boolean }

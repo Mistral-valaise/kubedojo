@@ -45,7 +45,7 @@ function session(): Session {
 vi.mock("../api", async (original) => ({
   ...(await original<typeof import("../api")>()),
   api: {
-    config: async () => ({ version: "test", tutor: false, user: "", maxTerminals: 1 }),
+    config: async () => ({ version: "test", user: "", maxTerminals: 1 }),
     track: async () => server.track,
     session: async () => session(),
     question: async (_s: string, q: string) => (server.track.kind === "theory"

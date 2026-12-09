@@ -167,13 +167,6 @@ assistant:
   # learners type.
   traceContent: ""
 
-# -- Deprecated: use `assistant`. `tutor.existingSecret` and `tutor.model` still
-# work as `assistant.existingSecret` and `assistant.model` where those are not
-# set, and will be removed in 0.6.
-tutor:
-  existingSecret: ""
-  model: ""
-
 # -- Observability
 telemetry:
   # OTLP/HTTP endpoint that receives traces, metrics and logs,

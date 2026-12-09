@@ -7,7 +7,6 @@ import (
 	"mime"
 	"net/http"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -25,8 +24,6 @@ func (s *Server) registerAssistant(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/sessions/{id}/questions/{q}/assistant", s.assistantHistory)
 	mux.HandleFunc("DELETE /api/sessions/{id}/questions/{q}/assistant", s.assistantClear)
 	mux.HandleFunc("POST /api/sessions/{id}/questions/{q}/assistant", s.assistantChat)
-	// Deprecated: the endpoint of the one-shot tutor, kept for 0.5.x.
-	mux.HandleFunc("POST /api/sessions/{id}/questions/{q}/tutor", s.tutor)
 }
 
 // writeCoded answers an error that has a machine-readable code next to its
@@ -257,50 +254,4 @@ func (e *eventStream) send(ev assistant.Event) error {
 		return e.event("error", body)
 	}
 	return fmt.Errorf("unknown event %T", ev)
-}
-
-// tutor is the endpoint of the one-shot tutor that the assistant replaces.
-// It answers exactly as before, {"markdown": "..."}, by collecting the
-// stream of the assistant.
-//
-// Deprecated: clients use POST .../assistant. This endpoint goes with 0.6.
-func (s *Server) tutor(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Deprecation", "true")
-	w.Header().Set("Link", `<`+strings.TrimSuffix(r.URL.Path, "/tutor")+`/assistant>; rel="successor-version"`)
-	v, q, qs := s.question(w, r)
-	if v == nil {
-		return
-	}
-	if s.Assistant == nil || !s.Assistant.Status().Configured {
-		writeErr(w, 404, "The AI tutor is not configured. Set ANTHROPIC_API_KEY to enable it.")
-		return
-	}
-	var req struct {
-		Ask string `json:"ask"`
-	}
-	if !s.decode(w, r, &req, 8<<10) {
-		return
-	}
-	var text strings.Builder
-	var failed *assistant.Error
-	err := s.Assistant.Chat(r.Context(), s.owner(r), v, q, qs, assistant.Input{Message: req.Ask}, func(ev assistant.Event) error {
-		switch ev := ev.(type) {
-		case assistant.Delta:
-			text.WriteString(ev.Text)
-		case assistant.Error:
-			failed = &ev
-		}
-		return nil
-	})
-	var ref *assistant.Refusal
-	switch {
-	case errors.As(err, &ref) && ref.Code == assistant.CodeExamRunning:
-		writeErr(w, 409, "The tutor is available after the exam.")
-	case err != nil:
-		s.refuse(w, r, err)
-	case failed != nil:
-		writeErr(w, 502, "The tutor could not answer: "+failed.Message)
-	default:
-		writeJSON(w, 200, map[string]string{"markdown": text.String()})
-	}
 }

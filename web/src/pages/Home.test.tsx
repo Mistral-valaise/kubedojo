@@ -24,7 +24,7 @@ vi.mock("../api", () => ({
     sessions: () => answer(server.sessions),
     progress: (id: string) => answer(server.progress(id)),
     config: async () => ({
-      version: "0.5.0", tutor: server.assistant, user: "", maxTerminals: 4,
+      version: "0.5.0", user: "", maxTerminals: 4,
       assistant: { enabled: server.assistant, configured: server.assistant, provider: "ollama", model: "llama3.2", writable: true },
     }),
     destroy: async (id: string) => {

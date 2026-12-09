@@ -32,7 +32,7 @@ vi.mock("../api", async (original) => ({
   ...(await original<typeof import("../api")>()),
   api: {
     track: async (id: string) => (id === "kcna" ? kcnaQuiz : ckaTasks),
-    config: async () => ({ version: "test", tutor: false, user: "", maxTerminals: 1, ...(server.status ? { assistant: server.status } : {}) }),
+    config: async () => ({ version: "test", user: "", maxTerminals: 1, ...(server.status ? { assistant: server.status } : {}) }),
     createSession: async () => ({ id: "s1", questions: [] }),
     session: async () => ({ id: "s1", questions: [{ id: "fix-node", status: "ready" }], log: [] }),
     question: async (_s: string, q: string): Promise<QuestionView> => (q === "fix-node"

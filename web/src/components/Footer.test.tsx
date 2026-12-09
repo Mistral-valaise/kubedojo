@@ -8,7 +8,7 @@ import { resetConfigCache } from "../config";
 import { versionLabel } from "../project";
 import { Footer } from "./Footer";
 
-const server = (version: string) => ({ version, tutor: false, user: "", maxTerminals: 4 });
+const server = (version: string) => ({ version, user: "", maxTerminals: 4 });
 const settle = () => act(async () => { await Promise.resolve(); });
 const footer = () => within(screen.getByRole("contentinfo"));
 
