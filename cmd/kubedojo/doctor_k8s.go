@@ -189,6 +189,7 @@ func checkNodes(nodes nodeList, pods podList, need clusterNeeds) []finding {
 
 	fits, eligible := 0, 0
 	var public []string
+	seenPublic := map[netip.Addr]bool{}
 	for _, n := range nodes.Items {
 		info := n.Status.NodeInfo
 		selected := true
@@ -203,15 +204,17 @@ func checkNodes(nodes nodeList, pods podList, need clusterNeeds) []finding {
 		}
 		for _, a := range n.Status.Addresses {
 			ip, err := netip.ParseAddr(a.Address)
-			if err != nil || !ip.Is4() {
+			if err != nil {
 				continue
 			}
+			ip = ip.Unmap()
 			private := false
 			for _, r := range privateRanges {
 				private = private || r.Contains(ip)
 			}
-			if !private {
-				public = append(public, a.Address+"/32")
+			if !private && !seenPublic[ip] {
+				seenPublic[ip] = true
+				public = append(public, netip.PrefixFrom(ip, ip.BitLen()).String())
 			}
 		}
 		switch {
