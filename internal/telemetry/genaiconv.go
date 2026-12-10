@@ -25,8 +25,7 @@ package telemetry
 // The span of one call to a model ("gen_ai.client.inference"). Its name is
 // "{gen_ai.operation.name} {gen_ai.request.model}", its kind CLIENT.
 const (
-	genaiOperationChat        = "chat"
-	genaiOperationExecuteTool = "execute_tool"
+	genaiOperationChat = "chat"
 
 	// Required, and set when the span starts: a sampler may read them.
 	genaiOperationName = "gen_ai.operation.name"
@@ -34,12 +33,6 @@ const (
 	genaiRequestModel  = "gen_ai.request.model"
 	serverAddress      = "server.address"
 	serverPort         = "server.port"
-
-	// Tool execution ("execute_tool {gen_ai.tool.name}").
-	genaiToolName         = "gen_ai.tool.name"
-	genaiToolType         = "gen_ai.tool.type"
-	genaiToolCallID       = "gen_ai.tool.call.id"
-	genaiToolTypeFunction = "function"
 
 	// The request.
 	genaiConversationID   = "gen_ai.conversation.id"

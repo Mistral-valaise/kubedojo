@@ -23,6 +23,7 @@ ARG TRIVY_SHA256_amd64=bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54
 ARG TRIVY_SHA256_arm64=ab9d51f86e6a5fb936f605faff6b593ac51bc378fff4d3e8b9d58358b9c367c3
 
 RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       bash bash-completion openssh-client sudo vim nano tmux less jq curl wget git \
       ca-certificates iproute2 iputils-ping dnsutils netcat-openbsd procps openssl \

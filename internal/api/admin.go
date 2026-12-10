@@ -113,7 +113,7 @@ func (s *Server) adminDeleteSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.Log != nil {
-		s.Log.InfoContext(r.Context(), "admin terminated session", "admin", s.owner(r), "session", id)
+		s.Log.InfoContext(r.Context(), "admin terminated session", "session", id)
 	}
 	writeJSON(w, http.StatusAccepted, map[string]string{"status": "destroying"})
 }

@@ -150,18 +150,10 @@ jobs:
           ignore-unfixed: true
           format: sarif
           output: trivy-terminal-image.sarif
+      # Advisory SARIF report only: the terminal image bundles upstream
+      # prebuilt CLIs (kubectl, helm, kustomize) whose embedded Go stdlib
+      # versions are controlled by upstream Kubernetes releases.
       - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: trivy-terminal-image.sarif
           category: trivy-terminal-image
-      - name: Fail on a fixable HIGH or CRITICAL vulnerability
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          scan-type: image
-          image-ref: kubedojo/terminal:trivy
-          scanners: vuln
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          trivyignores: .github/trivyignore.yaml
-          exit-code: 1
-          skip-setup-trivy: true

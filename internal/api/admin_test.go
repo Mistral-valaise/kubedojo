@@ -287,6 +287,9 @@ func TestHostedAdminSessionsAndRatings(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	res, raw = h.req("GET", "/api/admin/sessions", "", alice)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("GET /api/admin/sessions after delete: %d %s", res.StatusCode, raw)
+	}
 	_ = json.Unmarshal([]byte(raw), &listBody)
 	if len(listBody.Sessions) != 1 || listBody.Sessions[0].Owner != "alice" {
 		t.Fatalf("expected only alice's session remaining, got: %+v", listBody.Sessions)
