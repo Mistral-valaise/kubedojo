@@ -33,6 +33,14 @@ type Server struct {
 	// UserHeader names a trusted reverse-proxy header carrying the user
 	// identity (hosted mode behind an OIDC proxy). Empty = single local user.
 	UserHeader string
+	// Hosted marks a shared deployment (true when behind an auth proxy or using Kubernetes sandboxes).
+	Hosted bool
+	// AdminUsers lists user IDs (matching UserHeader) granted admin privileges in hosted mode.
+	AdminUsers []string
+	// AdminGroupHeader names a trusted header carrying the user's groups (e.g. X-Auth-Request-Groups).
+	AdminGroupHeader string
+	// AdminGroup is the group name required in AdminGroupHeader for hosted admin privileges.
+	AdminGroup string
 	// AllowedOrigins are extra WebSocket origin patterns (dev server).
 	AllowedOrigins []string
 	// OnReject is called with a reason of package httpsec when a request is
@@ -92,9 +100,28 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/sessions/{id}/questions/{q}/solution", s.solution)
 	s.registerAssistant(mux)
 	s.registerSettings(mux)
+	s.registerAdmin(mux)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { writeErr(w, 404, "not found") })
 	mux.Handle("/", s.spa())
+	if s.UserHeader != "" {
+		return s.requireUser(mux)
+	}
 	return mux
+}
+
+// requireUser rejects API requests that lack the configured reverse-proxy user
+// header in hosted mode. Liveness/readiness probes and static SPA assets remain
+// reachable without authentication headers.
+func (s *Server) requireUser(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/") && r.URL.Path != "/api/health" && r.URL.Path != "/api/ready" {
+			if s.owner(r) == "" {
+				writeErr(w, http.StatusUnauthorized, "unauthorized")
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func (s *Server) spa() http.Handler {
@@ -144,8 +171,10 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeErr(w, 429, "Too many active sessions. End one before starting another.")
 	default:
 		// With the request's context the line carries its trace.
-		s.Log.ErrorContext(r.Context(), "request failed", "route", r.Pattern, "err", err)
-		writeErr(w, 500, err.Error())
+		if s.Log != nil {
+			s.Log.ErrorContext(r.Context(), "request failed", "route", r.Pattern, "err", err)
+		}
+		writeErr(w, 500, "internal server error")
 	}
 }
 
@@ -153,7 +182,7 @@ func (s *Server) owner(r *http.Request) string {
 	if s.UserHeader == "" {
 		return ""
 	}
-	return r.Header.Get(s.UserHeader)
+	return strings.TrimSpace(r.Header.Get(s.UserHeader))
 }
 
 // session returns the session if it belongs to the caller. It names the
@@ -176,10 +205,20 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) *session.Sessio
 
 func (s *Server) config(w http.ResponseWriter, r *http.Request) {
 	var st assistant.Status
+	hosted := s.isHosted()
+	admin := s.isAdmin(r)
 	if s.Assistant != nil {
 		st = s.Assistant.Status()
+		if hosted && !admin {
+			st.Writable = false
+		}
 	}
-	// "tutor" is what clients before 0.5 look at: whether asking is possible.
-	writeJSON(w, 200, map[string]any{"version": s.Version, "tutor": st.Enabled && st.Configured, "assistant": st,
-		"user": s.owner(r), "maxTerminals": s.Sessions.MaxTerminals()})
+	writeJSON(w, 200, map[string]any{
+		"version":      s.Version,
+		"assistant":    st,
+		"user":         s.owner(r),
+		"maxTerminals": s.Sessions.MaxTerminals(),
+		"hosted":       hosted,
+		"isAdmin":      admin,
+	})
 }

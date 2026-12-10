@@ -12,14 +12,18 @@ import (
 	"time"
 )
 
-// api is a Kubernetes API server that knows Pods of one Namespace and one
-// Deployment. Pods do not run; the test decides what their status says.
+// api is a Kubernetes API server that knows Pods, Secrets and one Deployment
+// of one Namespace. Pods do not run; the test decides what their status says.
 type api struct {
-	mu      sync.Mutex
-	pods    map[string]map[string]any
-	created []map[string]any
-	deleted []string
-	listed  []string // label selectors of list requests
+	mu             sync.Mutex
+	pods           map[string]map[string]any
+	secrets        map[string]map[string]any
+	created        []map[string]any
+	createdSecrets []map[string]any
+	deleted        []string
+	deletedSecrets []string
+	listed         []string // label selectors of pod list requests
+	listedSecrets  []string // label selectors of secret list requests
 	// status is called for every GET of a Pod and returns its status.
 	status func(name string, gets int) map[string]any
 	gets   map[string]int
@@ -41,6 +45,7 @@ func (a *api) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	const pods = "/api/v1/namespaces/kubedojo/pods"
+	const secrets = "/api/v1/namespaces/kubedojo/secrets"
 	switch {
 	case r.URL.Path == "/apis/apps/v1/namespaces/kubedojo/deployments/kubedojo" && r.Method == "GET":
 		_ = json.NewEncoder(w).Encode(map[string]any{"metadata": map[string]any{"uid": "deploy-uid-1"}})
@@ -81,18 +86,77 @@ func (a *api) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		delete(a.pods, name)
 		a.deleted = append(a.deleted, name)
+	case r.URL.Path == secrets && r.Method == "POST":
+		var s map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&s)
+		name := s["metadata"].(map[string]any)["name"].(string)
+		if _, ok := a.secrets[name]; ok {
+			w.WriteHeader(409)
+			return
+		}
+		s["metadata"].(map[string]any)["creationTimestamp"] = time.Now().UTC().Format(time.RFC3339)
+		a.secrets[name] = s
+		a.createdSecrets = append(a.createdSecrets, s)
+		w.WriteHeader(201)
+	case r.URL.Path == secrets && r.Method == "GET":
+		sel := r.URL.Query().Get("labelSelector")
+		a.listedSecrets = append(a.listedSecrets, sel)
+		items := []any{}
+		for _, s := range a.secrets {
+			if matchesSelector(s, sel) {
+				items = append(items, s)
+			}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"items": items})
+	case strings.HasPrefix(r.URL.Path, secrets+"/") && r.Method == "GET":
+		name := strings.TrimPrefix(r.URL.Path, secrets+"/")
+		s, ok := a.secrets[name]
+		if !ok {
+			w.WriteHeader(404)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(s)
+	case strings.HasPrefix(r.URL.Path, secrets+"/") && r.Method == "DELETE":
+		name := strings.TrimPrefix(r.URL.Path, secrets+"/")
+		if _, ok := a.secrets[name]; !ok {
+			w.WriteHeader(404)
+			return
+		}
+		delete(a.secrets, name)
+		a.deletedSecrets = append(a.deletedSecrets, name)
 	default:
 		w.WriteHeader(500)
 	}
 }
 
+func matchesSelector(obj map[string]any, sel string) bool {
+	if sel == "" {
+		return true
+	}
+	meta, _ := obj["metadata"].(map[string]any)
+	labels, _ := meta["labels"].(map[string]any)
+	for _, part := range strings.Split(sel, ",") {
+		k, v, ok := strings.Cut(part, "=")
+		if !ok {
+			continue
+		}
+		if labels[k] != v {
+			return false
+		}
+	}
+	return true
+}
+
 func newAPI(t *testing.T, cfg Config) (*api, *Provider) {
 	t.Helper()
-	a := &api{pods: map[string]map[string]any{}, gets: map[string]int{},
+	a := &api{pods: map[string]map[string]any{}, secrets: map[string]map[string]any{}, gets: map[string]int{},
 		status: func(string, int) map[string]any { return readyStatus() }}
 	srv := httptest.NewServer(a)
 	t.Cleanup(srv.Close)
 	cfg.Namespace = "kubedojo"
+	if cfg.CertDir == "" {
+		cfg.CertDir = t.TempDir()
+	}
 	p := newProvider(cfg, srv.URL, srv.Client(), func() (string, error) { return "test-token", nil })
 	p.poll = time.Millisecond
 	return a, p
@@ -122,8 +186,14 @@ func TestAcquireCreatesThePodOnceAndWaitsForIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if host.Endpoint != "tcp://10.42.0.7:2375" {
-		t.Errorf("endpoint %q", host.Endpoint)
+	if host.Endpoint != "tcp://10.42.0.7:2376" {
+		t.Errorf("endpoint %q, want tcp://10.42.0.7:2376", host.Endpoint)
+	}
+	if host.TLSConfig == nil || host.TLSConfig.ServerName != "kd-sandbox-abc" {
+		t.Errorf("TLSConfig = %+v, want ServerName kd-sandbox-abc", host.TLSConfig)
+	}
+	if host.CertPath == "" {
+		t.Error("CertPath is empty; docker/kind CLI would not use mTLS")
 	}
 	// A second Acquire finds the Pod.
 	if _, err := p.Acquire(context.Background(), "abc", logf); err != nil {
@@ -253,7 +323,10 @@ func TestReconcileRemovesOrphans(t *testing.T) {
 		t.Fatalf("removed %v, want only the orphan", removed)
 	}
 	if len(a.deleted) != 1 || a.deleted[0] != podName("orphan") {
-		t.Fatalf("deleted %v", a.deleted)
+		t.Fatalf("deleted pods %v", a.deleted)
+	}
+	if len(a.deletedSecrets) != 1 || a.deletedSecrets[0] != tlsSecretName("orphan") {
+		t.Fatalf("deleted secrets %v, want [%s]", a.deletedSecrets, tlsSecretName("orphan"))
 	}
 	// The list is limited to this installation's sandboxes.
 	if len(a.listed) != 1 || !strings.Contains(a.listed[0], "app.kubernetes.io/instance=rel") || !strings.Contains(a.listed[0], "app.kubernetes.io/component=sandbox") {

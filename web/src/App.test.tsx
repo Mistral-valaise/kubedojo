@@ -14,7 +14,7 @@ vi.mock("./api", () => ({
     path: async () => null,
     sessions: async () => [],
     progress: async () => ({ track: "cka", readiness: 0, passPercent: 66, attempts: 0, domains: [], questions: {}, exams: [], recommendations: null }),
-    config: async () => ({ version: "0.5.0", tutor: false, user: "", maxTerminals: 4 }),
+    config: async () => ({ version: "0.5.0", user: "", maxTerminals: 4 }),
   },
 }));
 

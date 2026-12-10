@@ -21,7 +21,7 @@ const cmdTestKey = "sk-cmd-test-key-0123456789abcdWXYZ"
 // developer's own ANTHROPIC_API_KEY must not configure the assistant here.
 func clearAIEnv(t *testing.T) {
 	t.Helper()
-	for _, k := range []string{"KUBEDOJO_AI", "KUBEDOJO_AI_PROVIDER", "KUBEDOJO_AI_MODEL", "KUBEDOJO_TUTOR_MODEL", "KUBEDOJO_AI_BASE_URL",
+	for _, k := range []string{"KUBEDOJO_AI", "KUBEDOJO_AI_PROVIDER", "KUBEDOJO_AI_MODEL", "KUBEDOJO_AI_BASE_URL",
 		"KUBEDOJO_AI_API_KEY", "KUBEDOJO_AI_TRACE_CONTENT", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "OPENAI_API_KEY"} {
 		t.Setenv(k, "")
 	}

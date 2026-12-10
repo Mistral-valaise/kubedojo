@@ -16,14 +16,17 @@ import (
 // serverParts is what cmdServe has built and parsed by the time it makes the
 // API server.
 type serverParts struct {
-	catalog    *catalog.Catalog
-	sessions   *session.Manager
-	store      *store.Store
-	telemetry  *telemetry.Telemetry
-	log        *slog.Logger
-	userHeader string
-	devOrigin  string
-	ai         *aiFlags
+	catalog          *catalog.Catalog
+	sessions         *session.Manager
+	store            *store.Store
+	telemetry        *telemetry.Telemetry
+	log              *slog.Logger
+	userHeader       string
+	adminUsers       []string
+	adminGroupHeader string
+	adminGroup       string
+	devOrigin        string
+	ai               *aiFlags
 	// What the assistant and the security checks need to know about how this
 	// server runs.
 	local       bool   // `up`: one user on their own machine
@@ -36,7 +39,9 @@ type serverParts struct {
 // newAPIServer builds the API server from its parts.
 func newAPIServer(p serverParts) *api.Server {
 	srv := &api.Server{Catalog: p.catalog, Sessions: p.sessions, Store: p.store, UI: webui.FS(), Log: p.log, Version: version,
-		UserHeader: p.userHeader, OnTerminal: p.telemetry.Terminal, OnRating: p.telemetry.Rated, OnReject: p.telemetry.Rejected,
+		UserHeader: p.userHeader, Hosted: hosted(p), AdminUsers: p.adminUsers,
+		AdminGroupHeader: p.adminGroupHeader, AdminGroup: p.adminGroup,
+		OnTerminal: p.telemetry.Terminal, OnRating: p.telemetry.Rated, OnReject: p.telemetry.Rejected,
 		Assistant: p.ai.assistant(p)}
 	if p.devOrigin != "" {
 		srv.AllowedOrigins = []string{p.devOrigin}

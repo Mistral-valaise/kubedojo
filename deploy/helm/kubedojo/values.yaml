@@ -144,6 +144,17 @@ oidc:
   image: quay.io/oauth2-proxy/oauth2-proxy:v7.9.0@sha256:37c1570c0427e02fc7c947ef2c04e8995b8347b7abc9fcf1dbb4e376a4b221a7
   extraArgs: []
 
+# -- Hosted administrators (optional).
+# Grants matching users access to runtime AI assistant settings, active session
+# management, and question ratings without kubectl exec.
+admin:
+  # Comma-separated user IDs or YAML list matching the user header (e.g. "alice@example.com").
+  users: ""
+  # Trusted header carrying user groups (e.g. X-Forwarded-Groups or X-Auth-Request-Groups).
+  groupHeader: ""
+  # Group name required in groupHeader for admin access.
+  group: ""
+
 # -- AI assistant (optional). It answers questions about the task a learner is
 # working on. A hosted server takes this configuration only: the settings API
 # is read-only here. See docs/assistant.md.
@@ -166,13 +177,6 @@ assistant:
   # auto means off; switch it on only if the trace backend may hold what
   # learners type.
   traceContent: ""
-
-# -- Deprecated: use `assistant`. `tutor.existingSecret` and `tutor.model` still
-# work as `assistant.existingSecret` and `assistant.model` where those are not
-# set, and will be removed in 0.6.
-tutor:
-  existingSecret: ""
-  model: ""
 
 # -- Observability
 telemetry:
@@ -225,3 +229,9 @@ lgtm:
   resources:
     requests: {cpu: 200m, memory: 1Gi}
     limits: {memory: 2Gi}
+  # Restricts OTLP ingress to the kubedojo server Pod (kubectl port-forward to
+  # Grafana on port 3000 still works via loopback). Add grafanaPeers if another
+  # Pod (such as an Ingress controller) needs to reach port 3000.
+  networkPolicy:
+    enabled: true
+    grafanaPeers: []

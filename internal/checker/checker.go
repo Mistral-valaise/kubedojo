@@ -92,9 +92,9 @@ func shQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) 
 func Command(c *catalog.Check) string {
 	switch c.Type {
 	case "resource":
-		cmd := "kubectl get " + c.Resource
+		cmd := "kubectl get " + shQuote(c.Resource)
 		if c.Namespace != "" {
-			cmd += " -n " + c.Namespace
+			cmd += " -n " + shQuote(c.Namespace)
 		}
 		if c.JSONPath != "" {
 			cmd += " -o jsonpath=" + shQuote(c.JSONPath)
@@ -362,6 +362,10 @@ var redactions = []*regexp.Regexp{
 	regexp.MustCompile(`eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*`),
 	// Authorization headers.
 	regexp.MustCompile(`(?i)(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}`),
+	// Anthropic API keys (even without a key= prefix).
+	regexp.MustCompile(`\bsk-ant-[A-Za-z0-9_-]+`),
+	// OpenAI-style API keys (even without a key= prefix).
+	regexp.MustCompile(`\bsk-[A-Za-z0-9_-]{20,}`),
 }
 
 var keyValueRe = regexp.MustCompile(`(?i)\b([a-z0-9_.-]*(password|passwd|secret|token|api[_-]?key|client-key-data|private[_-]?key)[a-z0-9_.-]*)("?\s*[:=]\s*"?)([^\s"',;]+)`)

@@ -666,7 +666,7 @@ func TestBuildMessages(t *testing.T) {
 		long = append(long, "user", fmt.Sprint("q", i), "assistant", fmt.Sprint("a", i))
 	}
 	got := buildMessages(msgs(long...), "new", MaxTurns, final)
-	if len(got) != 2*MaxTurns+1 || got[0] != (ai.Message{Role: "user", Content: "q11"}) || got[len(got)-2].Content != "a30" {
+	if len(got) != 2*MaxTurns+1 || got[0].Role != "user" || got[0].Content != "q11" || got[len(got)-2].Content != "a30" {
 		t.Errorf("%d messages, first %+v", len(got), got[0])
 	}
 	for i, m := range got {
@@ -753,7 +753,7 @@ func TestChat(t *testing.T) {
 		t.Errorf("events of the follow-up = %s", got)
 	}
 	second := f.provider.Requests()[1].Messages
-	if len(second) != 3 || second[0] != (ai.Message{Role: "user", Content: "why does it fail?"}) || second[1].Role != "assistant" || second[1].Content != rows[1].Content {
+	if len(second) != 3 || second[0].Role != "user" || second[0].Content != "why does it fail?" || second[1].Role != "assistant" || second[1].Content != rows[1].Content {
 		t.Fatalf("history sent = %+v", second)
 	}
 	if !strings.HasPrefix(second[2].Content, "<context>") || !strings.HasSuffix(second[2].Content, "\n\nand now?") {

@@ -16,6 +16,7 @@ import (
 	"runtime"
 	"sort"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -141,6 +142,16 @@ func envDuration(key string, def time.Duration) time.Duration {
 	return def
 }
 
+func splitCSV(s string) []string {
+	var out []string
+	for _, part := range strings.Split(s, ",") {
+		if part = strings.TrimSpace(part); part != "" {
+			out = append(out, part)
+		}
+	}
+	return out
+}
+
 func defaultDataDir() string {
 	home, _ := os.UserHomeDir()
 	return filepath.Join(home, ".kubedojo")
@@ -191,6 +202,9 @@ func cmdServe(ctx context.Context, args []string, local bool) error {
 	maxSessions := fl.Int("max-sessions", envInt("KUBEDOJO_MAX_SESSIONS", 3), "maximum number of live sessions")
 	maxTerminals := fl.Int("max-terminals", envInt("KUBEDOJO_MAX_TERMINALS", session.DefaultMaxTerminals), "maximum number of terminal tabs one session may have open")
 	userHeader := fl.String("user-header", env("KUBEDOJO_USER_HEADER", ""), "trusted header carrying the user name (behind an OIDC proxy)")
+	adminUsers := fl.String("admin-users", env("KUBEDOJO_ADMIN_USERS", ""), "comma-separated user IDs granted admin privileges in hosted mode (matches --user-header)")
+	adminGroupHeader := fl.String("admin-group-header", env("KUBEDOJO_ADMIN_GROUP_HEADER", ""), "trusted header carrying user groups for hosted admin checks (e.g. X-Auth-Request-Groups)")
+	adminGroup := fl.String("admin-group", env("KUBEDOJO_ADMIN_GROUP", ""), "group name required in --admin-group-header for hosted admin privileges")
 	hosts := fl.String("sandbox-host", env("KUBEDOJO_SANDBOX_HOST", "local"), "where sandboxes run: local | kubernetes")
 	idleTTL := fl.Duration("idle-ttl", envDuration("KUBEDOJO_IDLE_TTL", 0), "remove sandboxes that were not used for this long (0 = never)")
 	grace := fl.Duration("shutdown-grace", envDuration("KUBEDOJO_SHUTDOWN_GRACE", 25*time.Second), "on shutdown, wait this long for running operations (grading, provisioning) before cancelling them")
@@ -295,7 +309,9 @@ func cmdServe(ctx context.Context, args []string, local bool) error {
 	}
 
 	parts := serverParts{catalog: cat, sessions: mgr, store: st, telemetry: tel, log: log,
-		userHeader: *userHeader, devOrigin: *devOrigin, ai: aiFl,
+		userHeader: *userHeader, adminUsers: splitCSV(*adminUsers),
+		adminGroupHeader: strings.TrimSpace(*adminGroupHeader), adminGroup: strings.TrimSpace(*adminGroup),
+		devOrigin: *devOrigin, ai: aiFl,
 		local: local, dataDir: c.dataDir, addr: ln.Addr().String(), sandboxHost: *hosts, localStack: stack != nil}
 	srv := newAPIServer(parts)
 	hs := newHTTPServer(ln.Addr().String(), sec.wrap(tel.HTTP(srv.Handler()), parts))

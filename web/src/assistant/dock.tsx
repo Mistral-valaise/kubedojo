@@ -55,9 +55,10 @@ export function useAssistantDock(): Dock {
 }
 
 /** The header button that opens and closes the assistant. On a phone it shows its icon only. */
-export function AssistantToggle({ pressed, onClick }: { pressed: boolean; onClick: () => void }) {
+export function AssistantToggle({ pressed, onClick, shortcut }: { pressed: boolean; onClick: () => void; shortcut?: string }) {
+  const baseTitle = pressed ? t("Close the assistant") : t("Open the assistant");
   return (
-    <button type="button" id={TOGGLE_ID} aria-pressed={pressed} aria-label={t("Assistant")} title={pressed ? t("Close the assistant") : t("Open the assistant")} onClick={onClick}
+    <button type="button" id={TOGGLE_ID} aria-pressed={pressed} aria-label={t("Assistant")} title={shortcut ? `${baseTitle} (${shortcut})` : baseTitle} onClick={onClick}
       className={cx("inline-flex h-9 shrink-0 items-center gap-2 rounded-lg border px-2.5 text-sm font-medium transition sm:px-3",
         pressed ? "border-accent bg-accent-soft text-accent" : "text-muted hover:border-accent/60 hover:text-text")}>
       <Sparkles className="size-4" aria-hidden /><span className="hidden sm:inline">{t("Assistant")}</span>

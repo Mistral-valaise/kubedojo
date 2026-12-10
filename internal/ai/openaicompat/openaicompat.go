@@ -13,6 +13,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -100,7 +101,7 @@ func NameFor(base *url.URL) string {
 	case is("api.groq.com"):
 		return "groq"
 	case is("api.mistral.ai"):
-		return "mistral"
+		return "mistral_ai"
 	case is("api.deepseek.com"):
 		return "deepseek"
 	case is("api.x.ai"):
@@ -134,14 +135,41 @@ func (p *Provider) MaxOutputTokens(req ai.Request) int {
 	return p.cfg.MaxTokens
 }
 
+type wireToolFunction struct {
+	Name        string          `json:"name"`
+	Description string          `json:"description,omitempty"`
+	Parameters  json.RawMessage `json:"parameters,omitempty"`
+}
+
+type wireTool struct {
+	Type     string           `json:"type"`
+	Function wireToolFunction `json:"function"`
+}
+
+type wireToolCallFunction struct {
+	Name      string `json:"name,omitempty"`
+	Arguments string `json:"arguments,omitempty"`
+}
+
+type wireToolCall struct {
+	Index    *int                 `json:"index,omitempty"`
+	ID       string               `json:"id,omitempty"`
+	Type     string               `json:"type,omitempty"`
+	Function wireToolCallFunction `json:"function"`
+}
+
 type wireMessage struct {
-	Role    string `json:"role"`
-	Content string `json:"content"`
+	Role       string         `json:"role"`
+	Content    any            `json:"content"`
+	ToolCalls  []wireToolCall `json:"tool_calls,omitempty"`
+	ToolCallID string         `json:"tool_call_id,omitempty"`
+	Name       string         `json:"name,omitempty"`
 }
 
 type wireRequest struct {
 	Model               string         `json:"model"`
 	Messages            []wireMessage  `json:"messages"`
+	Tools               []wireTool     `json:"tools,omitempty"`
 	Stream              bool           `json:"stream"`
 	StreamOptions       map[string]any `json:"stream_options,omitempty"`
 	MaxTokens           int            `json:"max_tokens,omitempty"`
@@ -157,16 +185,18 @@ type wireUsage struct {
 }
 
 // wireChunk is one event of the stream, and also a whole answer of a server
-// that does not stream. Only the text is read: reasoning fields are ignored.
+// that does not stream. Only the text and tool calls are read: reasoning fields are ignored.
 type wireChunk struct {
 	ID      string `json:"id"`
 	Model   string `json:"model"`
 	Choices []struct {
 		Delta struct {
-			Content json.RawMessage `json:"content"`
+			Content   json.RawMessage `json:"content"`
+			ToolCalls []wireToolCall  `json:"tool_calls"`
 		} `json:"delta"`
 		Message struct {
-			Content json.RawMessage `json:"content"`
+			Content   json.RawMessage `json:"content"`
+			ToolCalls []wireToolCall  `json:"tool_calls"`
 		} `json:"message"`
 		FinishReason *string `json:"finish_reason"`
 	} `json:"choices"`
@@ -217,7 +247,57 @@ func (p *Provider) Chat(ctx context.Context, req ai.Request, onDelta func(string
 		body.Messages = append(body.Messages, wireMessage{Role: "system", Content: req.System})
 	}
 	for _, m := range req.Messages {
+		if m.ToolResult != nil {
+			body.Messages = append(body.Messages, wireMessage{
+				Role:       "tool",
+				Content:    m.ToolResult.Content,
+				ToolCallID: m.ToolResult.ToolCallID,
+				Name:       m.ToolResult.Name,
+			})
+			continue
+		}
+		if m.Role == "assistant" && len(m.ToolCalls) > 0 {
+			var tcs []wireToolCall
+			for _, tc := range m.ToolCalls {
+				args := strings.TrimSpace(string(tc.Arguments))
+				if args == "" {
+					args = "{}"
+				}
+				tcs = append(tcs, wireToolCall{
+					ID:   tc.ID,
+					Type: "function",
+					Function: wireToolCallFunction{
+						Name:      tc.Name,
+						Arguments: args,
+					},
+				})
+			}
+			var content any = m.Content
+			if m.Content == "" {
+				content = nil
+			}
+			body.Messages = append(body.Messages, wireMessage{
+				Role:      "assistant",
+				Content:   content,
+				ToolCalls: tcs,
+			})
+			continue
+		}
 		body.Messages = append(body.Messages, wireMessage{Role: m.Role, Content: m.Content})
+	}
+	for _, td := range req.Tools {
+		params := td.Parameters
+		if len(params) == 0 {
+			params = json.RawMessage(`{"type":"object"}`)
+		}
+		body.Tools = append(body.Tools, wireTool{
+			Type: "function",
+			Function: wireToolFunction{
+				Name:        td.Name,
+				Description: td.Description,
+				Parameters:  params,
+			},
+		})
 	}
 
 	var res *http.Response
@@ -229,7 +309,7 @@ func (p *Provider) Chat(ctx context.Context, req ai.Request, onDelta func(string
 		if res.StatusCode != http.StatusBadRequest || attempt > 0 {
 			break
 		}
-		// Two dialects differ in what they accept. The error text of a 400
+		// Dialects differ in what they accept. The error text of a 400
 		// names the parameter; it is read for that and for nothing else.
 		said, _ := io.ReadAll(io.LimitReader(res.Body, 64<<10))
 		res.Body.Close()
@@ -240,6 +320,10 @@ func (p *Provider) Chat(ctx context.Context, req ai.Request, onDelta func(string
 		}
 		if bytes.Contains(said, []byte("stream_options")) && body.StreamOptions != nil {
 			body.StreamOptions = nil
+			changed = true
+		}
+		if len(body.Tools) > 0 && bytes.Contains(bytes.ToLower(said), []byte("does not support tools")) {
+			body.Tools = nil
 			changed = true
 		}
 		if !changed {
@@ -256,6 +340,37 @@ func (p *Provider) Chat(ctx context.Context, req ai.Request, onDelta func(string
 	}
 
 	out := ai.Result{Model: p.cfg.Model}
+	type pendingCall struct {
+		id   string
+		name string
+		args strings.Builder
+	}
+	toolCalls := map[int]*pendingCall{}
+	nextToolIdx := 0
+	recordToolCalls := func(calls []wireToolCall) {
+		for _, tc := range calls {
+			idx := nextToolIdx
+			if tc.Index != nil {
+				idx = *tc.Index
+			} else {
+				nextToolIdx++
+			}
+			pc := toolCalls[idx]
+			if pc == nil {
+				pc = &pendingCall{}
+				toolCalls[idx] = pc
+			}
+			if tc.ID != "" {
+				pc.id = tc.ID
+			}
+			if tc.Function.Name != "" && pc.name == "" {
+				pc.name = tc.Function.Name
+			}
+			if tc.Function.Arguments != "" {
+				pc.args.WriteString(tc.Function.Arguments)
+			}
+		}
+	}
 	written := 0
 	// emit passes text on, up to the output cap.
 	emit := func(s string) error {
@@ -307,9 +422,41 @@ func (p *Provider) Chat(ctx context.Context, req ai.Request, onDelta func(string
 		if ch.FinishReason != nil && *ch.FinishReason != "" {
 			out.FinishReason = *ch.FinishReason
 		}
+		if len(ch.Delta.ToolCalls) > 0 {
+			recordToolCalls(ch.Delta.ToolCalls)
+		}
+		if len(ch.Message.ToolCalls) > 0 {
+			recordToolCalls(ch.Message.ToolCalls)
+		}
 		return emit(text(ch.Delta.Content) + text(ch.Message.Content))
 	}
 	finish := func(err error) (ai.Result, error) {
+		if len(toolCalls) > 0 {
+			indices := make([]int, 0, len(toolCalls))
+			for idx := range toolCalls {
+				indices = append(indices, idx)
+			}
+			sort.Ints(indices)
+			for i, idx := range indices {
+				pc := toolCalls[idx]
+				if pc.name == "" {
+					continue
+				}
+				id := pc.id
+				if id == "" {
+					id = "call_" + strconv.Itoa(i)
+				}
+				args := strings.TrimSpace(pc.args.String())
+				if args == "" {
+					args = "{}"
+				}
+				out.ToolCalls = append(out.ToolCalls, ai.ToolCall{
+					ID:        id,
+					Name:      pc.name,
+					Arguments: json.RawMessage(args),
+				})
+			}
+		}
 		var aerr *ai.Error
 		switch {
 		case err == nil || errors.Is(err, errStop):
@@ -325,7 +472,11 @@ func (p *Provider) Chat(ctx context.Context, req ai.Request, onDelta func(string
 			return out, ai.Refused()
 		}
 		if out.FinishReason == "" {
-			out.FinishReason = "stop"
+			if len(out.ToolCalls) > 0 {
+				out.FinishReason = "tool_calls"
+			} else {
+				out.FinishReason = "stop"
+			}
 		}
 		return out, nil
 	}

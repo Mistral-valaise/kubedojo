@@ -6,7 +6,7 @@ vi.mock("./api", () => ({ api: { config: () => config() } }));
 
 import { loadConfig, refreshConfig, resetConfigCache, useConfig } from "./config";
 
-const server = (maxTerminals: number) => ({ version: "test", tutor: true, user: "", maxTerminals });
+const server = (maxTerminals: number) => ({ version: "test", user: "", maxTerminals });
 
 function Show({ name, enabled }: { name: string; enabled?: boolean }) {
   const c = useConfig(enabled);

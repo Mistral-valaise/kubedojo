@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { ArrowRight, BookOpen, FolderOpen, Sparkles, Terminal as TerminalIcon, Timer, Trash2 } from "lucide-react";
+import { ArrowRight, BookOpen, FolderOpen, Settings, Sparkles, Terminal as TerminalIcon, Timer, Trash2 } from "lucide-react";
 import { api, type Progress, type Session, type Track } from "../api";
 import { useConfig } from "../config";
 import { useInterval, useLoad } from "../hooks";
 import { plural, t } from "../i18n";
-import { words } from "../track";
+import { lastQuestionOf, words } from "../track";
 import { PathSection } from "../components/PathSection";
 import { Badge, Bar, Button, ButtonLink, Card, EmptyState, ErrorNote, Loading, Page, SectionLabel, Skeleton, buttonClass } from "../components/ui";
 
@@ -40,6 +40,8 @@ export function Home() {
     ...(config?.assistant?.enabled ? [{ icon: Sparkles, title: t("Ask"), text: t("Stuck on a failed check? The assistant explains it from your task and your cluster, with the model you choose.") }] : []),
     { icon: Timer, title: t("Simulate"), text: t("Timed and weighted like the real exam, no hints. Get a score per domain and see exactly where points were lost.") },
   ];
+
+  const showAssistantSetup = !!config?.assistant?.writable && !(config.assistant.enabled && config.assistant.configured);
 
   return (
     <Page>
@@ -118,6 +120,19 @@ export function Home() {
           )}
         </section>
 
+        {showAssistantSetup && (
+          <Card padded className="flex flex-wrap items-center gap-x-4 gap-y-3 bg-panel2">
+            <div aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
+              <Sparkles className="size-4.5" />
+            </div>
+            <div className="min-w-0 flex-1 basis-60">
+              <p className="text-sm font-medium">{t("Optional AI assistant available in local mode")}</p>
+              <p className="text-label text-muted">{t("Connect a local Ollama model (no API key needed) or bring your own API key in Settings.")}</p>
+            </div>
+            <ButtonLink to="/settings" size="sm" icon={<Settings className="size-3.5" aria-hidden />}>{t("Configure assistant")}</ButtonLink>
+          </Card>
+        )}
+
         <section aria-label={t("How it works")} className="grid gap-x-6 gap-y-8 sm:grid-cols-2 lg:grid-flow-col lg:auto-cols-fr lg:grid-cols-none">
           {tiles.map((f) => (
             <div key={f.title} className="flex flex-col gap-2">
@@ -137,16 +152,29 @@ function Detail({ children }: { children: string }) {
   return <span className="font-mono text-xs break-words opacity-90">{children}</span>;
 }
 
+function practiceTarget(trackId: string, track?: Track, lastQuestion: (id: string) => string | null = lastQuestionOf): string {
+  const qid = lastQuestion(trackId);
+  if (!qid) return `/t/${trackId}`;
+  const qs = track?.questions;
+  if (qs && qs.length > 0 && !qs.some((q) => q.id === qid)) return `/t/${trackId}`;
+  return `/t/${trackId}/q/${qid}`;
+}
+
 /**
  * Where the learner left off, for the main action of the page: a session that
  * is still open, else the track they have come furthest in without finishing
  * it. Null when there is nothing to continue.
  */
-export function continueWith(tracks: Track[], sessions: Session[] | null, progress: Record<string, Progress> | null): { track: Track; to: string } | null {
+export function continueWith(
+  tracks: Track[],
+  sessions: Session[] | null,
+  progress: Record<string, Progress> | null,
+  lastQuestion: (trackId: string) => string | null = lastQuestionOf,
+): { track: Track; to: string } | null {
   for (const s of sessions ?? []) {
     const track = tracks.find((tr) => tr.id === s.track);
     if (!track || s.status === "error" || s.status === "destroyed") continue;
-    return { track, to: s.mode === "exam" ? `/exam/${s.id}` : `/t/${track.id}` };
+    return { track, to: s.mode === "exam" ? `/exam/${s.id}` : practiceTarget(track.id, track, lastQuestion) };
   }
   let best: Track | null = null;
   for (const track of tracks) {
@@ -155,7 +183,7 @@ export function continueWith(tracks: Track[], sessions: Session[] | null, progre
     if (!started || p.readiness >= 100) continue;
     if (!best || p.readiness > (progress?.[best.id]?.readiness ?? 0)) best = track;
   }
-  return best ? { track: best, to: `/t/${best.id}` } : null;
+  return best ? { track: best, to: practiceTarget(best.id, best, lastQuestion) } : null;
 }
 
 export function TrackCard({ track, progress }: { track: Track; progress?: Progress }) {
@@ -243,7 +271,7 @@ function SessionRow({ session: s, track, onChange }: { session: Session; track?:
         {error && <div role="alert" className="pt-1 text-label text-bad">{t("The session could not be ended.")} <Detail>{error}</Detail></div>}
       </div>
       {s.mode === "exam" && <ButtonLink to={`/exam/${s.id}`}>{s.status === "finished" ? t("View report") : t("Resume")}</ButtonLink>}
-      {s.mode === "practice" && <ButtonLink to={`/t/${s.track}`}>{t("Continue")}</ButtonLink>}
+      {s.mode === "practice" && <ButtonLink to={practiceTarget(s.track, track)}>{t("Continue")}</ButtonLink>}
       <Button variant="ghost" loading={ending} icon={<Trash2 className="size-4" aria-hidden />} onClick={end}>{t("End")}</Button>
     </div>
   );

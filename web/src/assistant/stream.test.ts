@@ -302,4 +302,21 @@ describe("streamAssistant", () => {
     expect((await failure(run)).name).toBe("AbortError");
     expect(seen).toEqual(["delta"]);
   });
+
+  it("parses tool activity events alongside deltas", async () => {
+    const f = fetcher(new Response(body([sse(
+      ["meta", meta],
+      ["tool", { name: "kubectl_describe", summary: "pod/web -n shop", status: "running" }],
+      ["tool", { name: "kubectl_describe", summary: "pod/web -n shop", status: "done" }],
+      ["tool", { name: "kubectl_get", summary: "blocked", status: "denied" }],
+      ["delta", { text: "Checked." }],
+      ["done", done],
+    )]), { status: 200, headers: { "Content-Type": "text/event-stream" } }));
+    const events = await all(streamAssistant("s1", "q1", { message: "x" }, undefined, f.fn));
+    expect(events.filter((e) => e.type === "tool")).toEqual([
+      { type: "tool", name: "kubectl_describe", summary: "pod/web -n shop", status: "running" },
+      { type: "tool", name: "kubectl_describe", summary: "pod/web -n shop", status: "done" },
+      { type: "tool", name: "kubectl_get", summary: "blocked", status: "denied" },
+    ]);
+  });
 });

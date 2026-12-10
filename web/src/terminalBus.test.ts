@@ -84,4 +84,22 @@ describe("terminalBus", () => {
     b.registerTerminal(vi.fn());
     expect(changed).toHaveBeenCalledTimes(2);
   });
+
+  it("pastes into the active terminal without a trailing newline or carriage return", async () => {
+    const b = await bus();
+    expect(b.pasteToTerminal("kubectl get pods")).toBe(false);
+
+    const one = vi.fn(), two = vi.fn();
+    b.registerTerminal(one);
+    b.registerTerminal(two);
+    b.activateTerminal(one);
+
+    expect(b.pasteToTerminal("# comment\r\nkubectl get pods  \r\n")).toBe(true);
+    expect(one).toHaveBeenCalledWith("kubectl get pods");
+    expect(one.mock.calls[0][0]).not.toMatch(/[\r\n]$/);
+    expect(two).not.toHaveBeenCalled();
+
+    expect(b.pasteToTerminal("# only comment\n\n")).toBe(false);
+    expect(one).toHaveBeenCalledTimes(1);
+  });
 });

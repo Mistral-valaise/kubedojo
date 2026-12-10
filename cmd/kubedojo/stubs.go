@@ -76,6 +76,8 @@ func hostProvider(ctx context.Context, kind string, log *slog.Logger) (session.H
 			// the installation nor told apart from another one's.
 			Instance:        os.Getenv("KUBEDOJO_INSTANCE"),
 			OwnerDeployment: os.Getenv("KUBEDOJO_OWNER_DEPLOYMENT"),
+			Subdomain:       os.Getenv("KUBEDOJO_SANDBOX_SUBDOMAIN"),
+			CertDir:         os.Getenv("KUBEDOJO_SANDBOX_CERT_DIR"),
 			StartTimeout:    envDuration("KUBEDOJO_SANDBOX_START_TIMEOUT", 0),
 		})
 		if err != nil {
@@ -83,6 +85,9 @@ func hostProvider(ctx context.Context, kind string, log *slog.Logger) (session.H
 		}
 		if err := p.AdoptOwner(ctx); err != nil {
 			log.Warn("sandbox Pods will not be removed with the installation", "err", err)
+		}
+		if err := p.InitTLS(ctx); err != nil {
+			return nil, fmt.Errorf("initialize sandbox mTLS: %w", err)
 		}
 		log.Info("sandboxes run as pods", "image", image, "namespace", p.Namespace())
 		return p, nil

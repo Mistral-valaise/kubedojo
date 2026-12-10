@@ -7,16 +7,45 @@ package ai
 
 import (
 	"context"
+	"encoding/json"
 	"strconv"
 )
 
-// Message is one turn of a conversation. Role is "user" or "assistant".
-type Message struct{ Role, Content string }
+// ToolDef describes one read-only tool the model may ask kubedojo to run.
+type ToolDef struct {
+	Name        string
+	Description string
+	Parameters  json.RawMessage
+}
+
+// ToolCall is one tool invocation requested by the model.
+type ToolCall struct {
+	ID        string
+	Name      string
+	Arguments json.RawMessage
+}
+
+// ToolResult is the result returned to the model for one ToolCall.
+type ToolResult struct {
+	ToolCallID string
+	Name       string
+	Content    string
+	IsError    bool
+}
+
+// Message is one turn of a conversation. Role is "user", "assistant", or "tool".
+type Message struct {
+	Role       string
+	Content    string
+	ToolCalls  []ToolCall
+	ToolResult *ToolResult
+}
 
 // Request is one call to a model.
 type Request struct {
 	System          string
 	Messages        []Message
+	Tools           []ToolDef
 	MaxOutputTokens int
 	ConversationID  string
 }
@@ -35,10 +64,12 @@ type Request struct {
 // adapter. All zero means the provider reported no usage.
 type Usage struct{ InputTokens, OutputTokens, CacheReadTokens, CacheWriteTokens int64 }
 
-// Result describes a finished call. The text itself went to onDelta.
+// Result describes a finished call. The text itself went to onDelta; any
+// requested tool calls are in ToolCalls.
 type Result struct {
 	ID, Model, FinishReason string
 	Usage                   Usage
+	ToolCalls               []ToolCall
 }
 
 // Provider is a model behind some API.

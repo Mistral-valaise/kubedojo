@@ -137,14 +137,26 @@ type clusterNeeds struct {
 	cpu, memory, disk   string // requests of one sandbox
 	selector            map[string]string
 	toleration          string
-	sandboxArchitecture string // architecture of the sandbox host image; empty for any
+	sandboxArchitecture string // comma-separated architectures of the sandbox host image; empty for any
+}
+
+func archSupported(nodeArch, allowed string) bool {
+	if allowed == "" || allowed == "any" {
+		return true
+	}
+	for _, a := range strings.Split(allowed, ",") {
+		if strings.TrimSpace(a) == nodeArch {
+			return true
+		}
+	}
+	return false
 }
 
 // privateRanges are the destinations the chart's NetworkPolicy keeps sandboxes
 // away from.
 var privateRanges = func() []netip.Prefix {
 	var out []netip.Prefix
-	for _, c := range []string{"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "100.64.0.0/10", "127.0.0.0/8"} {
+	for _, c := range []string{"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "100.64.0.0/10", "127.0.0.0/8", "fc00::/7", "fe80::/10", "::1/128"} {
 		out = append(out, netip.MustParsePrefix(c))
 	}
 	return out
@@ -214,8 +226,8 @@ func checkNodes(nodes nodeList, pods podList, need clusterNeeds) []finding {
 		}
 		eligible++
 		add("ok", "node %s: %s, kernel %s, %s, kubelet %s", n.Metadata.Name, info.Architecture, info.KernelVersion, info.ContainerRuntimeVersion, info.KubeletVersion)
-		if need.sandboxArchitecture != "" && info.Architecture != need.sandboxArchitecture {
-			add("fail", "node %s is %s, but the published sandbox host image is %s only. Build it for %s (make sandbox-host) and set sandbox.image, or use %s nodes",
+		if !archSupported(info.Architecture, need.sandboxArchitecture) {
+			add("fail", "node %s is %s, but the sandbox host image supports %s only. Build it for %s (make sandbox-host) and set sandbox.image, or use %s nodes",
 				n.Metadata.Name, info.Architecture, need.sandboxArchitecture, info.Architecture, need.sandboxArchitecture)
 		}
 		u := requested[n.Metadata.Name]
@@ -367,7 +379,7 @@ kind: Pod
 metadata: {name: %[1]s-target, namespace: %[2]s, labels: {kubedojo.dev/preflight: %[1]s}}
 spec:
   terminationGracePeriodSeconds: 0
-  containers: [{name: target, image: busybox:1.37, command: [sh, -c, "while true; do echo ok | nc -l -p 2375; done"]}]
+  containers: [{name: target, image: busybox:1.37, command: [sh, -c, "while true; do echo ok | nc -l -p 2376; done"]}]
 ---
 apiVersion: v1
 kind: Pod
@@ -426,7 +438,7 @@ spec:
 	}
 	probe := func(c context.Context) (bool, error) {
 		o, err := k.kubectl(c, "-n", namespace, "exec", id+"-client", "--", "sh", "-c",
-			fmt.Sprintf("nc -w 3 %s 2375 </dev/null | grep -qx ok && echo REACHED || echo blocked", addr))
+			fmt.Sprintf("nc -w 3 %s 2376 </dev/null | grep -qx ok && echo REACHED || echo blocked", addr))
 		return networkProbeResult(o, err)
 	}
 	if err := waitNetworkProbe(ctx, probe, true, 1, 15*time.Second); err != nil {

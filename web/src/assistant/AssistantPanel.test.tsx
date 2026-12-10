@@ -17,7 +17,7 @@ const stored = (id: number, role: "user" | "assistant", content: string, partial
 vi.mock("../api", async (original) => ({
   ...(await original<typeof import("../api")>()),
   api: {
-    config: async () => ({ version: "test", tutor: false, user: "", maxTerminals: 1, ...(server.status ? { assistant: server.status } : {}) }),
+    config: async () => ({ version: "test", user: "", maxTerminals: 1, ...(server.status ? { assistant: server.status } : {}) }),
     assistantHistory: async () => { server.historyCalls++; return { messages: server.stored, limits: { turns: 20, messageChars: 4000 } }; },
     assistantClear: async () => { server.cleared++; server.stored = []; },
   },
@@ -32,7 +32,7 @@ import { registerTerminal } from "../terminalBus";
 import { Choice } from "../components/Choice";
 import { AssistantPanel, type AssistantPanelProps } from "./AssistantPanel";
 import { newAsk } from "./dock";
-import { context, delta, done, failed, fakeStream, meta } from "./fakeStream";
+import { context, delta, done, failed, fakeStream, meta, tool } from "./fakeStream";
 import { AssistantError } from "./stream";
 import { DEFAULT_QUESTION } from "./useAssistant";
 
@@ -154,13 +154,17 @@ describe("AssistantPanel", () => {
     expect(added.filter((text) => text.includes("Stuck, or curious why something works?"))).toEqual([]);
   });
 
-  it("runs a command of an answer in the terminal, where there is one", async () => {
+  it("inserts a command of an answer into the terminal without running it, where there is one", async () => {
     const typed: string[] = [];
     const unregister = registerTerminal((text) => typed.push(text));
     server.stored = [stored(1, "user", "How?"), stored(2, "assistant", "```bash\nsystemctl start kubelet\n```")];
     await show();
-    fireEvent.click(within(log()).getByRole("button", { name: "Run in terminal" }));
-    expect(typed).toEqual(["systemctl start kubelet\n"]);
+    expect(within(log()).queryByRole("button", { name: "Run in terminal" })).toBeNull();
+    const insert = within(log()).getByRole("button", { name: "Insert into terminal without running" });
+    expect(insert.textContent).toBe("Insert");
+    fireEvent.click(insert);
+    expect(typed).toEqual(["systemctl start kubelet"]);
+    expect(typed[0]).not.toMatch(/[\r\n]/);
     unregister();
   });
 
@@ -626,5 +630,25 @@ describe("AssistantPanel when there is no answer", () => {
     fireEvent.click(within(note).getByRole("button", { name: "Load again" }));
     await waitFor(() => expect(within(log()).getByText("From another tab.")).toBeTruthy());
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("renders accessible tool activity chips for running, done, and denied tool calls", async () => {
+    await show();
+    await exchange(
+      "Why is web failing?",
+      meta(),
+      tool("kubectl_describe", "pod/web", "running"),
+      tool("kubectl_describe", "pod/web", "done"),
+      tool("kubectl_get", "blocked", "denied"),
+      delta("The pod is CrashLoopBackOff."),
+      done(10),
+    );
+    const list = within(log()).getByRole("list", { name: "Tool activity" });
+    const items = within(list).getAllByRole("listitem");
+    expect(items).toHaveLength(2);
+    expect(items[0].textContent).toContain("kubectl_describe pod/web");
+    expect(items[0].textContent).toContain("done");
+    expect(items[1].textContent).toContain("kubectl_get blocked");
+    expect(items[1].textContent).toContain("blocked");
   });
 });

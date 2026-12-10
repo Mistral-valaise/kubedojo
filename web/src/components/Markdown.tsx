@@ -1,8 +1,8 @@
 import { type ReactNode, isValidElement, memo, useEffect, useState, useSyncExternalStore } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { Check, Copy, Play } from "lucide-react";
-import { hasTerminal, onTerminalChange, runInTerminal } from "../terminalBus";
+import { Check, Copy, CornerDownLeft, Play } from "lucide-react";
+import { hasTerminal, onTerminalChange, pasteToTerminal, runInTerminal } from "../terminalBus";
 import { t } from "../i18n";
 
 function textOf(node: ReactNode): string {
@@ -66,25 +66,31 @@ function InlineCode({ children }: { children?: ReactNode }) {
 
 const SHELL = /language-(bash|sh|shell|console)/;
 
-function Pre({ children }: { children?: ReactNode }) {
+function Pre({ children, untrusted }: { children?: ReactNode; untrusted?: boolean }) {
   const [copied, copy] = useCopied();
-  const [ran, setRan] = useState(false);
+  const [sent, setSent] = useState(false);
   const terminal = useSyncExternalStore(onTerminalChange, hasTerminal);
   const child = Array.isArray(children) ? children[0] : children;
   const className = isValidElement<{ className?: string }>(child) ? child.props.className ?? "" : "";
   const text = textOf(children).replace(/\n$/, "");
   const runnable = terminal && SHELL.test(className);
-  const run = () => {
-    if (runInTerminal(text)) { setRan(true); setTimeout(() => setRan(false), 1300); }
+  const send = () => {
+    const ok = untrusted ? pasteToTerminal(text) : runInTerminal(text);
+    if (ok) { setSent(true); setTimeout(() => setSent(false), 1300); }
   };
   return (
     <pre>
       {/* Shown on hover and on focus, and always on a touch screen: see .pre-actions in markdown.css. */}
       <span className="pre-actions">
         {runnable && (
-          <button type="button" onClick={run} title={t("Run in terminal")} aria-label={t("Run in terminal")}
+          <button type="button" onClick={send}
+            title={untrusted ? t("Insert into terminal without running") : t("Run in terminal")}
+            aria-label={untrusted ? t("Insert into terminal without running") : t("Run in terminal")}
             className="inline-flex h-9 items-center gap-1.5 rounded-lg border bg-panel px-2.5 font-sans text-xs font-semibold text-accent hover:border-accent">
-            {ran ? <Check className="size-3.5 text-ok" aria-hidden /> : <Play className="size-3.5" aria-hidden />}{t("Run")}
+            {sent
+              ? <Check className="size-3.5 text-ok" aria-hidden />
+              : untrusted ? <CornerDownLeft className="size-3.5" aria-hidden /> : <Play className="size-3.5" aria-hidden />}
+            {untrusted ? t("Insert") : t("Run")}
           </button>
         )}
         <button type="button" onClick={() => copy(text)} title={t("Copy")} aria-label={t("Copy")}
@@ -97,6 +103,9 @@ function Pre({ children }: { children?: ReactNode }) {
   );
 }
 
+function TrustedPre(props: { children?: ReactNode }) { return <Pre {...props} />; }
+function UntrustedPre(props: { children?: ReactNode }) { return <Pre {...props} untrusted />; }
+
 /** In place of an image that must not be loaded: its description, or nothing. */
 function ImageText({ alt }: { alt?: string }) {
   return alt ? <span>{alt}</span> : null;
@@ -108,8 +117,8 @@ function ImageText({ alt }: { alt?: string }) {
  * would be a second tab stop and would take the click.
  *
  * `untrusted` is for text that kubedojo did not write, the answer of a model:
- * no image is loaded from it, because the address of an image can carry data
- * out of the page. Its alternative text is shown in its place.
+ * no image is loaded from it (its alternative text is shown in its place), and
+ * shell code blocks offer "Insert" (without Enter) instead of one-click "Run".
  */
 export const Markdown = memo(function Markdown({ children, className, plain, untrusted }: {
   children: string; className?: string; plain?: boolean; untrusted?: boolean;
@@ -119,7 +128,7 @@ export const Markdown = memo(function Markdown({ children, className, plain, unt
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{
-          pre: Pre,
+          pre: untrusted ? UntrustedPre : TrustedPre,
           code: plain ? "code" : InlineCode,
           a: ({ href, children }) => <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>,
           ...(untrusted ? { img: ImageText } : {}),

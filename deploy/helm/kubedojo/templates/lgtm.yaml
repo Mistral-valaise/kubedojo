@@ -49,6 +49,7 @@ spec:
             {{- end }}
           securityContext:
             allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
           ports:
             - {name: grafana, containerPort: 3000}
             - {name: otlp-grpc, containerPort: 4317}
@@ -130,4 +131,31 @@ spec:
     - {name: grafana, port: 3000}
     - {name: otlp-grpc, port: 4317}
     - {name: otlp-http, port: 4318}
+{{- $lgtmNP := default dict .Values.lgtm.networkPolicy }}
+{{- if ne (toString (default true $lgtmNP.enabled)) "false" }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+  labels: {{- include "kubedojo.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: kubedojo-lgtm
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {{- include "kubedojo.selector" . | nindent 14 }}
+      ports:
+        - {protocol: TCP, port: 4317}
+        - {protocol: TCP, port: 4318}
+    {{- with $lgtmNP.grafanaPeers }}
+    - from: {{- toYaml . | nindent 8 }}
+      ports:
+        - {protocol: TCP, port: 3000}
+    {{- end }}
+{{- end }}
 {{- end }}

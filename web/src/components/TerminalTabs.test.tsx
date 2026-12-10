@@ -4,16 +4,48 @@ import type { TerminalShortcut } from "./Terminal";
 
 // A stand-in for the xterm terminal: it records how often each shell was
 // started and ended, which is what tab handling must get right.
-const shells = { started: 0, ended: 0, shortcut: null as null | ((s: TerminalShortcut) => void) };
+const shells = {
+  started: 0,
+  ended: 0,
+  shortcut: null as null | ((s: TerminalShortcut) => void),
+  fontSize: 13.5,
+  searchCalls: [] as [string, ...unknown[]][],
+  searchResult: true,
+};
 
 vi.mock("./Terminal", async () => {
-  const { useEffect, useState } = await import("react");
+  const { useEffect, useImperativeHandle, useState } = await import("react");
+  const clamp = (n: number) => Math.round(Math.min(20, Math.max(11, n)) * 10) / 10;
   return {
-    Terminal: ({ sessionId, active, onShortcut }: { sessionId: string; active: boolean; onShortcut: (s: TerminalShortcut) => void }) => {
+    DEFAULT_FONT_SIZE: 13.5,
+    MIN_FONT_SIZE: 11,
+    MAX_FONT_SIZE: 20,
+    FONT_SIZE_STEP: 1,
+    TERMINAL_FONT_SIZE_KEY: "kubedojo.terminal.fontSize",
+    clampFontSize: clamp,
+    loadTerminalFontSize: () => {
+      const raw = localStorage.getItem("kubedojo.terminal.fontSize");
+      return raw ? clamp(Number(raw)) : 13.5;
+    },
+    saveTerminalFontSize: (n: number) => localStorage.setItem("kubedojo.terminal.fontSize", String(clamp(n))),
+    searchShortcutLabel: () => "Ctrl+Shift+F",
+    Terminal: ({ sessionId, active, fontSize = 13.5, onShortcut, ref }: {
+      sessionId: string; active: boolean; fontSize?: number; onShortcut: (s: TerminalShortcut) => void;
+      ref?: React.Ref<{ findNext: (q: string, o?: unknown) => boolean; findPrevious: (q: string) => boolean; clearSearch: () => void; focus: () => void }>;
+    }) => {
       const [id] = useState(() => ++shells.started);
       useEffect(() => () => { shells.ended++; }, []);
-      if (active) shells.shortcut = onShortcut;
-      return <div data-testid="shell" data-shell={id} data-session={sessionId} data-active={String(active)} />;
+      useImperativeHandle(ref, () => ({
+        findNext: (q, o) => { shells.searchCalls.push(["findNext", q, o]); return shells.searchResult; },
+        findPrevious: (q) => { shells.searchCalls.push(["findPrevious", q]); return shells.searchResult; },
+        clearSearch: () => { shells.searchCalls.push(["clearSearch"]); },
+        focus: () => { shells.searchCalls.push(["focus"]); },
+      }), []);
+      if (active) {
+        shells.shortcut = onShortcut;
+        shells.fontSize = fontSize;
+      }
+      return <div data-testid="shell" data-shell={id} data-session={sessionId} data-active={String(active)} data-fontsize={String(fontSize)} />;
     },
     shortcutModifiers: () => "Alt+Shift",
   };
@@ -36,6 +68,10 @@ beforeEach(() => {
   shells.started = 0;
   shells.ended = 0;
   shells.shortcut = null;
+  shells.fontSize = 13.5;
+  shells.searchCalls = [];
+  shells.searchResult = true;
+  localStorage.clear();
   config.mockReset().mockResolvedValue({ maxTerminals: 4 });
   resetConfigCache(); // the configuration is fetched once per page, here once per test
 });
@@ -193,5 +229,56 @@ describe("TerminalTabs", () => {
     expect(selected()).toBe("Terminal 3");
     // Only the selected tab is in the tab order.
     expect(tabs().map((x) => x.tabIndex)).toEqual([-1, -1, 0]);
+  });
+
+  it("zooms terminal font size with A-, A+, reset and persists it in localStorage", () => {
+    render(<TerminalTabs sessionId="s1" max={4} />);
+    const dec = screen.getByRole("button", { name: "Decrease terminal font size" }) as HTMLButtonElement;
+    const reset = screen.getByRole("button", { name: "Reset terminal font size" }) as HTMLButtonElement;
+    const inc = screen.getByRole("button", { name: "Increase terminal font size" }) as HTMLButtonElement;
+
+    expect(reset.disabled).toBe(true);
+    expect(shells.fontSize).toBe(13.5);
+
+    fireEvent.click(inc);
+    expect(shells.fontSize).toBe(14.5);
+    expect(localStorage.getItem("kubedojo.terminal.fontSize")).toBe("14.5");
+    expect(reset.disabled).toBe(false);
+
+    fireEvent.click(dec);
+    fireEvent.click(dec);
+    expect(shells.fontSize).toBe(12.5);
+    expect(localStorage.getItem("kubedojo.terminal.fontSize")).toBe("12.5");
+
+    fireEvent.click(reset);
+    expect(shells.fontSize).toBe(13.5);
+    expect(reset.disabled).toBe(true);
+  });
+
+  it("toggles scrollback search via button or shortcut, steps matches, announces misses, and closes cleanly", () => {
+    render(<TerminalTabs sessionId="s1" max={4} />);
+    expect(screen.queryByRole("search", { name: "Search terminal" })).toBeNull();
+
+    shortcut("find");
+    const searchRegion = screen.getByRole("search", { name: "Search terminal" });
+    const input = within(searchRegion).getByRole("searchbox", { name: "Find in terminal" });
+
+    fireEvent.change(input, { target: { value: "CrashLoop" } });
+    expect(shells.searchCalls).toContainEqual(["findNext", "CrashLoop", { incremental: true }]);
+
+    fireEvent.click(within(searchRegion).getByRole("button", { name: "Next match" }));
+    expect(shells.searchCalls).toContainEqual(["findNext", "CrashLoop", undefined]);
+
+    fireEvent.click(within(searchRegion).getByRole("button", { name: "Previous match" }));
+    expect(shells.searchCalls).toContainEqual(["findPrevious", "CrashLoop"]);
+
+    shells.searchResult = false;
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(within(searchRegion).getByRole("status").textContent).toBe("No matches");
+
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(screen.queryByRole("search", { name: "Search terminal" })).toBeNull();
+    expect(shells.searchCalls).toContainEqual(["clearSearch"]);
+    expect(shells.searchCalls).toContainEqual(["focus"]);
   });
 });

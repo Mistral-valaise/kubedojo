@@ -5,10 +5,13 @@ import { retryAfterSeconds } from "../api";
 
 export interface Usage { inputTokens: number; outputTokens: number; cacheReadTokens?: number; cacheWriteTokens?: number }
 
+export type ToolStatus = "running" | "done" | "denied";
+
 /** One event of an answer. `interrupted` is made here, for a stream that ended without `done` or `error`. */
 export type AssistantEvent =
   | { type: "meta"; conversation: string; provider: string; model: string; turn: number; userMessageId: number; traceId?: string }
   | { type: "context"; stage: string }
+  | { type: "tool"; name: string; summary: string; status: ToolStatus }
   | { type: "delta"; text: string }
   | { type: "done"; messageId: number; finishReason: string; model: string; usage: Usage; durationMs: number }
   | { type: "error"; code: string; message: string; retryable: boolean; messageId?: number }
@@ -87,7 +90,7 @@ export async function* parseSSE(body: ReadableStream<Uint8Array>, last?: (msg: S
 }
 
 const isAbort = (e: unknown) => e instanceof Error && e.name === "AbortError";
-const NAMES = new Set(["meta", "context", "delta", "done", "error"]);
+const NAMES = new Set(["meta", "context", "tool", "delta", "done", "error"]);
 
 /** The data of an event as an object, or null when it is not the JSON object every event of the API carries. */
 function payloadOf(msg: SSEMessage): Record<string, unknown> | null {

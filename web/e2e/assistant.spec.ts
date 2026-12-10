@@ -53,9 +53,9 @@ test("a failed check is explained in the assistant column, next to task and term
   await expect(page.getByRole("link", { name: "llama3.2 · Ollama" })).toHaveAttribute("href", "/settings");
   await expect(page.getByRole("status").filter({ hasText: "Answer ready" })).toHaveCount(1);
 
-  // The command of the answer runs in the terminal.
-  await page.getByRole("log").getByRole("button", { name: "Run in terminal" }).click();
-  await expect.poll(() => typed.join("")).toBe("kubectl -n shop describe pod -l app=web | tail -n 12\n");
+  // Untrusted AI commands stage into the terminal without auto-executing a newline.
+  await page.getByRole("log").getByRole("button", { name: "Insert into terminal without running" }).click();
+  await expect.poll(() => typed.join("")).toBe("kubectl -n shop describe pod -l app=web | tail -n 12");
 
   // A follow-up question, typed and sent with Enter.
   const input = page.getByRole("textbox", { name: "Ask the assistant" });

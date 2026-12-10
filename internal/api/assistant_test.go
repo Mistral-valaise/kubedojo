@@ -19,6 +19,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/Mistral-valaise/kubedojo/content"
 	"github.com/Mistral-valaise/kubedojo/internal/ai"
 	"github.com/Mistral-valaise/kubedojo/internal/ai/aitest"
 	"github.com/Mistral-valaise/kubedojo/internal/ai/netguard"
@@ -535,8 +536,12 @@ func TestAssistantNotConfigured(t *testing.T) {
 	}
 	cfg := a.json("GET", "/api/config", "", 200)
 	as := cfg["assistant"].(map[string]any)
-	if cfg["tutor"] != false || as["enabled"] != false || as["configured"] != false || as["writable"] != true {
+	if _, hasTutor := cfg["tutor"]; hasTutor || as["enabled"] != false || as["configured"] != false || as["writable"] != true {
 		t.Errorf("config = %v", cfg)
+	}
+	// The deprecated /tutor endpoint is removed in 0.6.
+	if res, _ := a.do("POST", "/api/sessions/"+sid+"/questions/a1/tutor", `{"ask":"x"}`); res.StatusCode != 404 {
+		t.Errorf("POST /tutor = %d, want 404", res.StatusCode)
 	}
 	// A server built without the assistant answers the same way.
 	bare := newQuizAPI(t, nil)
@@ -547,7 +552,7 @@ func TestAssistantNotConfigured(t *testing.T) {
 	if code, raw := bare.call("GET", "/api/sessions/"+sid2+"/questions/a1/assistant", ""); code != 200 || !strings.Contains(raw, `"messages":[]`) {
 		t.Errorf("history on a bare server = %d %s", code, raw)
 	}
-	if code, raw := bare.call("GET", "/api/config", ""); code != 200 || !strings.Contains(raw, `"tutor":false`) || !strings.Contains(raw, `"configured":false`) {
+	if code, raw := bare.call("GET", "/api/config", ""); code != 200 || strings.Contains(raw, `"tutor"`) || !strings.Contains(raw, `"configured":false`) {
 		t.Errorf("config of a bare server = %d %s", code, raw)
 	}
 	if code, _ := bare.call("GET", "/api/settings", ""); code != 404 {
@@ -634,7 +639,7 @@ func TestSettingsAPI(t *testing.T) {
 	if events[0].Data["model"] != "other" {
 		t.Errorf("the second change is not live: %v", events[0].Data)
 	}
-	if cfg := a.json("GET", "/api/config", "", 200); cfg["tutor"] != true || cfg["assistant"].(map[string]any)["model"] != "other" ||
+	if cfg := a.json("GET", "/api/config", "", 200); cfg["assistant"].(map[string]any)["configured"] != true || cfg["assistant"].(map[string]any)["model"] != "other" ||
 		cfg["assistant"].(map[string]any)["provider"] != "openai_compatible" {
 		t.Errorf("config = %v", cfg)
 	}
@@ -729,7 +734,7 @@ func TestSettingsOnAHostedServer(t *testing.T) {
 			t.Errorf("%s %s = %d %s, want 403", req[0], req[1], res.StatusCode, raw)
 		}
 	}
-	if cfg := a.json("GET", "/api/config", "", 200); cfg["assistant"].(map[string]any)["writable"] != false || cfg["tutor"] != true {
+	if cfg := a.json("GET", "/api/config", "", 200); cfg["assistant"].(map[string]any)["writable"] != false || cfg["assistant"].(map[string]any)["configured"] != true {
 		t.Errorf("config = %v", cfg)
 	}
 	// It works, with the key of the environment.
@@ -793,7 +798,6 @@ func TestKeyIsWriteOnly(t *testing.T) {
 	a.do("PUT", "/api/settings", `{"assistant":{"apiKey":"`+secretKey+` "}}`)
 	a.do("PUT", "/api/settings", `{"assistant":{"apiKey":"`+secretKey+`","provider":"gemini"}}`)
 	a.do("PUT", "/api/settings", `{"assistant":{"apiKey":"`+secretKey+`"`)
-	a.do("POST", "/api/sessions/"+sid+"/questions/a1/tutor", `{"ask":"x"}`)
 	// A provider that rejects the key and quotes it in its answer.
 	strict := httptest.NewServer(&aitest.Fake{RequireKey: "another-key"})
 	defer strict.Close()
@@ -805,7 +809,6 @@ func TestKeyIsWriteOnly(t *testing.T) {
 	if bad := a.json("POST", "/api/settings/test", `{}`, 200); bad["code"] != "auth" {
 		t.Errorf("test with a rejected key: %v", bad)
 	}
-	a.do("POST", "/api/sessions/"+sid+"/questions/a1/tutor", `{"ask":"x"}`)
 	// The key moves to nowhere: another server without a new key drops it.
 	v = a.json("PUT", "/api/settings", `{"assistant":{"baseURL":"http://127.0.0.1:1/v1"}}`, 200)
 	if v["assistant"].(map[string]any)["apiKey"].(map[string]any)["set"] != false {
@@ -823,5 +826,31 @@ func TestKeyIsWriteOnly(t *testing.T) {
 	a.json("PUT", "/api/settings", `{"assistant":{"apiKey":""}}`, 200)
 	if raw, _ = os.ReadFile(filepath.Join(a.dir, settings.FileName)); strings.Contains(string(raw), secretKey) {
 		t.Error("a removed key is still in settings.json")
+	}
+}
+
+// The assistant's snapshot runs on the main machine of a question's
+// environment. On a Linux host there is no kubectl, and a snapshot full of
+// "command not found" would send the model looking for a cluster problem.
+func TestAssistantSnapshotFitsTheEnvironment(t *testing.T) {
+	cat, err := catalog.Load(content.FS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[bool]bool{}
+	for _, tr := range cat.List() {
+		for _, q := range tr.Questions {
+			if q.Type != catalog.TypeTask {
+				continue
+			}
+			host := tr.NeedsContainer()
+			seen[host] = true
+			if got := strings.Contains(assistant.SnapshotScript(cat, q), "kubectl"); got == host {
+				t.Fatalf("%s/%s: snapshot uses kubectl = %v on a host = %v", tr.ID, q.ID, got, host)
+			}
+		}
+	}
+	if !seen[true] || !seen[false] {
+		t.Errorf("the shipped content no longer has both environment types: %v", seen)
 	}
 }

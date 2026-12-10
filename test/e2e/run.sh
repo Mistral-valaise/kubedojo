@@ -137,9 +137,9 @@ echo "the containers of a sandbox are inside the cgroup of its Pod"
 step "the Docker port of a sandbox: reachable for the server only"
 ip=$(kubectl -n $NS get "$pod" -o jsonpath='{.status.podIP}')
 got=$(kubectl -n default run e2e-intruder --image=busybox:1.37 --restart=Never --rm -i --quiet --command -- \
-  sh -c "nc -z -w 5 $ip 2375 && echo REACHED || echo blocked" 2>/dev/null | tail -1)
+  sh -c "nc -z -w 5 $ip 2376 && echo REACHED || echo blocked" 2>/dev/null | tail -1)
 [ "$got" = blocked ] || fail "a Pod of another namespace reached the Docker port of a sandbox ($got)"
-kubectl -n $NS exec deploy/kubedojo -c kubedojo -- sh -c "nc -z -w 5 $ip 2375" || fail "the server cannot reach the sandbox"
+kubectl -n $NS exec deploy/kubedojo -c kubedojo -- sh -c "nc -z -w 5 $ip 2376" || fail "the server cannot reach the sandbox"
 echo "blocked for a foreign Pod, open for the server"
 
 if [ "$LGTM" = 1 ]; then

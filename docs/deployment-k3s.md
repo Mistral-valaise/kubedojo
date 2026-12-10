@@ -11,33 +11,31 @@ offer this to strangers. That needs sandboxes in virtual machines, which kubedoj
 
 ## What was tested
 
-| Target | Status |
-|---|---|
-| Single-node **k3s v1.35**, Traefik, local-path storage, in Docker (k3d) on **amd64** | every pull request that touches the chart, and nightly: [`test/e2e/run.sh`](../test/e2e/run.sh) |
-| The same on **arm64** (Apple Silicon, with a sandbox host image built locally) | by hand, the same script |
-| Single-node k3s on a **real amd64 host** | this guide; record your run in the table at the end |
-| Other Kubernetes with a CNI that enforces NetworkPolicies and a default StorageClass | expected to work, **not tested**. `kubedojo doctor --kubernetes --deep` tells you what is missing |
-| ingress-nginx instead of Traefik | not tested; needs two annotations, see [deployment.md](deployment.md#ingress) |
-| OpenShift | **not supported** as it comes: sandbox Pods need the `privileged` SCC, which a cluster administrator must grant to kubedojo's ServiceAccount. Nobody has tried it |
-| arm64 nodes with the published images | not supported: the published sandbox host image is amd64 only. Build your own with `make sandbox-host` |
-| cgroup v1 nodes | sandboxes start, but their limits do not cover the clusters inside. Use cgroup v2 |
+### Automated CI vs. manual verification
 
-"Tested" means the script ran green: preflight, install, a sandbox with a cluster, a learner's
-sessions through the ingress, two sandboxes at once, the observability stack, backup, upgrade,
-rollback, uninstall and reinstall. TLS, a real identity provider and a full two-hour exam are **not**
-part of the automated run.
+| Target | Verification |
+|---|---|
+| Single-node **k3s v1.35**, Traefik, local-path storage, in Docker (k3d) on **amd64** | **Automated** on every chart PR and nightly: [`test/e2e/run.sh`](../test/e2e/run.sh) (preflight, install, mTLS sandbox on TCP 2376, cluster creation, ingress sessions, concurrent sandboxes, LGTM stack, backup, upgrade, rollback, uninstall/reinstall) |
+| **Multi-arch `amd64` + `arm64` images** (`kubedojo-server`, `kubedojo-sandbox-host`, `kubedojo-node`, `kubedojo-terminal`, `kubedojo-linux`) | Built and published for both `linux/amd64` and `linux/arm64` in releases; **manual** k3d run on Apple Silicon (`arm64`) |
+| Single-node k3s on a **bare-metal / VM host** (`amd64` or `arm64`) | **Manual** verification: TLS (`cert-manager` + Let's Encrypt), real OIDC identity provider + hosted admin role, full 2-hour exam soak, and real host memory/disk measurements (record your run in the table at the end) |
+| Other Kubernetes with a CNI that enforces NetworkPolicies (IPv4 + IPv6) and a default StorageClass | Expected to work, **not automated**. Run `kubedojo doctor --kubernetes --deep` before installing |
+| ingress-nginx instead of Traefik | **Not automated**; needs WebSocket timeout annotations, see [deployment.md](deployment.md#ingress) |
+| OpenShift | **Not supported** out of the box: sandbox Pods need the `privileged` SCC granted to kubedojo's ServiceAccount |
+| cgroup v1 nodes | Sandboxes start, but limits do not cover inner clusters. Use **cgroup v2** |
 
 ## 1. The host
 
-| | Minimum for 2 sessions | Comfortable for 5 |
-|---|---|---|
-| CPU | 4 cores, amd64 | 8 cores |
-| Memory | 16 GB | 32 GB |
-| Disk | 80 GB free, SSD | 200 GB |
-| OS | a current Linux with cgroup v2 (Ubuntu 22.04 or later, Debian 12 or later) | |
+Realistic single-node sizing (reserving ~3–4 GB for Linux, k3s, kubedojo server, registry cache, and optional LGTM stack):
 
-The sizing is explained in [deployment.md](deployment.md#how-many-sessions-fit-on-one-node); the
-numbers there are estimates until you have measured your host (step 7).
+| Host RAM | Recommended CPU & SSD | Suggested `maxSessions` | Sandbox `memoryRequest` / `memoryLimit` | Typical workload |
+|---|---|---|---|---|
+| **16 GB** | 4 cores (`amd64` or `arm64`), 80 GB SSD | `2` | `3Gi` / `6Gi` | Solo or pair study; disable `lgtm.enabled` if running concurrent 2-cluster exams |
+| **32 GB** | 8 cores (`amd64` or `arm64`), 200 GB SSD | `5` | `3Gi` / `8Gi` | Small team pilot (practice + exams) with `lgtm.enabled: true` |
+| **64 GB** | 12–16 cores (`amd64` or `arm64`), 400 GB NVMe | `10`–`12` | `3Gi` / `8Gi` | Classroom / workshop cohort (simultaneous CKA/CKS exams) |
+
+OS: any current Linux with **cgroup v2** (Ubuntu 22.04+, Debian 12+, Rocky/Alma 9+) on `amd64` or `arm64`.
+
+The sizing is explained in [deployment.md](deployment.md#how-many-sessions-fit-on-one-node); measure your real host in step 7 and adjust `maxSessions` or `memoryLimit` accordingly.
 
 ```bash
 # cgroup v2? This must print cgroup2fs.
@@ -59,13 +57,15 @@ mkdir -p ~/.kube && sudo cat /etc/rancher/k3s/k3s.yaml > ~/.kube/config && chmod
 curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-4 | bash
 ```
 
-Do not start k3s with `--disable-network-policy`: the Docker daemon of every sandbox would be open to
-every Pod.
+Do not start k3s with `--disable-network-policy`. Each sandbox Docker daemon uses per-session
+**mutual TLS on TCP 2376**, and the chart's NetworkPolicies enforce defense-in-depth across both
+**IPv4 and IPv6** (blocking sandbox egress to private/link-local/loopback ranges and restricting
+LGTM OTLP ingress to the kubedojo server Pod).
 
 ## 2. Preflight
 
-Get the kubedojo binary of the release you install (the
-[release page](https://github.com/Mistral-valaise/kubedojo/releases) has `linux_amd64`), then:
+Get the kubedojo binary for your host architecture (`linux_amd64` or `linux_arm64` from the
+[release page](https://github.com/Mistral-valaise/kubedojo/releases)), then:
 
 ```bash
 kubectl create namespace kubedojo
@@ -74,7 +74,8 @@ kubedojo doctor --kubernetes --max-sessions 2 --deep
 ```
 
 Every line should start with `✓`. A `✗` says what to change; fix it before you go on. A `!` about a
-public node address prints the `extraExceptCIDRs` you need in step 3.
+public node address prints the `extraExceptCIDRs` you need in step 3 (supports both IPv4 and IPv6
+CIDRs).
 
 ## 3. Values
 
@@ -84,6 +85,25 @@ Pick the example that fits and edit the lines marked `CHANGE`:
   your own network, reachable over a VPN or the LAN only, no login.
 - [`examples/k3s-public.yaml`](../deploy/helm/kubedojo/examples/k3s-public.yaml): a VM with a public
   address, HTTPS from Let's Encrypt and an OIDC login.
+
+### Optional: Hosted administrators
+
+To let designated operators manage AI assistant settings at runtime, inspect/terminate active
+sessions, and view question ratings from **Settings** (without `kubectl exec`), add an `admin:`
+block to your values file:
+
+```yaml
+admin:
+  # Match users from the OIDC user header (X-Forwarded-Email when oidc.enabled=true):
+  users:
+    - alice@example.com
+  # Or authorize by an OIDC group header (comma/space-separated values supported):
+  # groupHeader: X-Forwarded-Groups
+  # group: kubedojo-admins
+```
+
+Learners not matching `admin` remain strictly blocked (`403 Forbidden`) from admin and settings
+write endpoints, and assistant API keys remain write-only in hosted mode.
 
 For the public one you need, before the install:
 
@@ -195,7 +215,14 @@ raise `sandbox.resources.memoryLimit` and lower `maxSessions`.
 kubectl -n kubedojo exec deploy/kubedojo -c kubedojo -- kubedojo backup --out /data/backup.db
 kubectl -n kubedojo exec deploy/kubedojo -c kubedojo -- cat /data/backup.db > kubedojo-backup.db
 
-# Upgrade, and back.
+# Restore from a backup (scale down first so SQLite has no writer).
+kubectl -n kubedojo scale deploy/kubedojo --replicas=0
+kubectl -n kubedojo run restore --rm -i --restart=Never --image=ghcr.io/mistral-valaise/kubedojo-server:v<release> \
+  --overrides='{"spec":{"volumes":[{"name":"data","persistentVolumeClaim":{"claimName":"kubedojo"}}],"containers":[{"name":"restore","image":"ghcr.io/mistral-valaise/kubedojo-server:v<release>","command":["sh","-c","cat > /tmp/restore.db && kubedojo restore --data /data --from /tmp/restore.db"],"volumeMounts":[{"name":"data","mountPath":"/data"}]}]}}' \
+  < kubedojo-backup.db
+kubectl -n kubedojo scale deploy/kubedojo --replicas=1
+
+# Upgrade, and rollback.
 helm upgrade kubedojo oci://ghcr.io/mistral-valaise/charts/kubedojo --version <new release> \
   -n kubedojo --reset-then-reuse-values --wait
 helm rollback kubedojo -n kubedojo

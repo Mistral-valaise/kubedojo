@@ -6,12 +6,13 @@ import { AssistantToggle, TOGGLE_ID, useAssistantDock } from "../assistant/dock"
 import { api, type QuestionView, type Result, type Session, type Track } from "../api";
 import { useElapsed, useInterval, useLoad } from "../hooks";
 import { t } from "../i18n";
-import { practicable, words } from "../track";
+import { orderedQuestions, rememberLastQuestion, words } from "../track";
 import { Help } from "../components/Help";
 import { Markdown } from "../components/Markdown";
 import { Provisioning } from "../components/Provisioning";
 import { Rating } from "../components/Rating";
 import { Results } from "../components/Results";
+import { isMac, shortcutModifiers } from "../components/Terminal";
 import { TerminalTabs } from "../components/TerminalTabs";
 import { type Pane, Workspace } from "../components/Workspace";
 import { Footer } from "../components/Footer";
@@ -27,10 +28,21 @@ const SLOW_CHECK_SECONDS = 3;
 export function PracticePage() {
   const { track: trackId = "", question: qid = "" } = useParams();
   const track = useLoad(() => api.track(trackId), [trackId]);
+  useEffect(() => {
+    if (trackId && qid) rememberLastQuestion(trackId, qid);
+  }, [trackId, qid]);
   if (track.error) return <Page docs={null}><LoadError message={track.error} onRetry={() => void track.reload()} /></Page>;
   if (!track.data) return <WorkspaceSkeleton />;
   const choice = track.data.questions?.find((q) => q.id === qid)?.type === "choice";
   return choice ? <QuizPractice track={track.data} qid={qid} /> : <TaskPractice track={track.data} qid={qid} />;
+}
+
+/** Keyboard shortcut labels for TaskPractice actions. */
+export function checkShortcutLabel(mac = isMac()): string {
+  return mac ? "Cmd+Enter" : "Ctrl+Enter";
+}
+export function assistantShortcutLabel(mac = isMac()): string {
+  return `${shortcutModifiers(mac)}+A`;
 }
 
 /** The workspace before its track is known: the header and the shape of a question. */
@@ -103,13 +115,13 @@ function TaskPractice({ track, qid }: { track: Track; qid: string }) {
     api.question(session.id, qid).then((v) => { setView(v); setResult(v.state.last ?? null); }).catch((e) => setError(e.message));
   }, [session, status, qid, view]);
 
-  const check = async () => {
-    if (!session) return;
+  const check = useCallback(async () => {
+    if (!session || checking) return;
     setChecking(true); setError(null);
     try { setResult(await api.check(session.id, qid)); }
     catch (e) { setError((e as Error).message); }
     setChecking(false);
-  };
+  }, [session, checking, qid]);
   const reset = async () => {
     if (!session) return;
     setConfirmReset(false); setResult(null); setView(null);
@@ -117,18 +129,49 @@ function TaskPractice({ track, qid }: { track: Track; qid: string }) {
     catch (e) { setError((e as Error).message); }
   };
 
-  const list = (track.questions ?? []).filter(practicable);
-  const meta = list.find((q) => q.id === qid);
-  const sameDomain = list.filter((q) => q.domain === meta?.domain);
-  const pos = sameDomain.findIndex((q) => q.id === qid);
-  const prev = sameDomain[pos - 1], next = sameDomain[pos + 1];
+  const ordered = orderedQuestions(track);
+  const meta = ordered.find((q) => q.id === qid);
+  const pos = ordered.findIndex((q) => q.id === qid);
+  const prev = ordered[pos - 1], next = ordered[pos + 1];
   const domain = track.domains.find((d) => d.id === meta?.domain);
   const w = words(track);
 
   // Opening the assistant also brings it into view where it shares its place with the task.
-  const showAssistant = () => { dock.setOpen(true); setPane("assistant"); };
-  const hideAssistant = () => { dock.setOpen(false); setPane((p) => (p === "assistant" ? "left" : p)); };
+  const showAssistant = useCallback(() => { dock.setOpen(true); setPane("assistant"); }, [dock]);
+  const hideAssistant = useCallback(() => { dock.setOpen(false); setPane((p) => (p === "assistant" ? "left" : p)); }, [dock]);
   const explain = () => { setPane("assistant"); dock.explain(); };
+
+  // Global practice shortcuts that never collide with macOS Option chars, AltGr, or terminal readline keys:
+  //  - Cmd+Enter (macOS) / Ctrl+Enter (elsewhere): Check my solution
+  //  - Ctrl+Option+A (macOS) / Alt+Shift+A (elsewhere): Toggle Assistant
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (confirmReset || e.defaultPrevented) return;
+      const mac = isMac();
+      const target = e.target;
+      const inEditable = target instanceof Element
+        && !!target.closest("input, textarea, select, [contenteditable='true']")
+        && !target.classList.contains("xterm-helper-textarea");
+
+      // Check solution: Cmd+Enter on macOS, Ctrl+Enter elsewhere.
+      if (e.key === "Enter" && !e.altKey && !e.shiftKey && (mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey)) {
+        if (inEditable || !view || checking) return;
+        e.preventDefault();
+        void check();
+        return;
+      }
+
+      // Toggle Assistant: matches kubedojo's terminal shortcut modifiers (Ctrl+Option on macOS, Alt+Shift elsewhere) + A.
+      if (dock.available && e.code === "KeyA" && !e.metaKey && e.altKey) {
+        const modsOk = mac ? (e.ctrlKey && !e.shiftKey) : (e.shiftKey && !e.ctrlKey && !e.getModifierState?.("AltGraph"));
+        if (!modsOk) return;
+        e.preventDefault();
+        if (dock.open) hideAssistant(); else showAssistant();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [confirmReset, view, checking, check, dock.available, dock.open, showAssistant, hideAssistant]);
 
   const left = (
     <div ref={scroller} className="h-full overflow-y-auto bg-bg">
@@ -162,8 +205,16 @@ function TaskPractice({ track, qid }: { track: Track; qid: string }) {
           <>
             <Markdown>{view.task}</Markdown>
             <div className="flex flex-wrap items-center gap-2">
-              <Button variant="primary" loading={checking} icon={<PlayCircle className="size-4" aria-hidden />} onClick={check}>{t("Check my solution")}</Button>
+              <Button variant="primary" loading={checking} icon={<PlayCircle className="size-4" aria-hidden />} onClick={check}
+                title={t("Check my solution ({keys})", { keys: checkShortcutLabel() })}>
+                {t("Check my solution")}
+              </Button>
               <Button icon={<RotateCcw className="size-4" aria-hidden />} onClick={() => setConfirmReset(true)}>{w.reset}</Button>
+              <span className="ml-auto hidden text-xs text-muted sm:inline">
+                {dock.available
+                  ? t("{check} to check · {assistant} for assistant", { check: checkShortcutLabel(), assistant: assistantShortcutLabel() })
+                  : t("{check} to check", { check: checkShortcutLabel() })}
+              </span>
               {/* Always present, so that a screen reader announces the note when it appears. The counter is not announced. */}
               <p role="status" aria-live="polite" className={cx("basis-full text-xs leading-relaxed text-muted", !(checking && waited >= SLOW_CHECK_SECONDS) && "hidden")}>
                 {checking && waited >= SLOW_CHECK_SECONDS && (
@@ -214,11 +265,11 @@ function TaskPractice({ track, qid }: { track: Track; qid: string }) {
           </Link>
         )}
         nav={(
-          <HeaderPager position={pos >= 0 ? `${pos + 1} / ${sameDomain.length}` : ""} previousLabel={w.previous} nextLabel={w.next}
+          <HeaderPager position={pos >= 0 ? `${pos + 1} / ${ordered.length}` : ""} previousLabel={w.previous} nextLabel={w.next}
             onPrevious={prev && (() => nav(`/t/${trackId}/q/${prev.id}`))} onNext={next && (() => nav(`/t/${trackId}/q/${next.id}`))} />
         )}
         docs={w.docs}
-        actions={dock.available && <AssistantToggle pressed={dock.open} onClick={dock.open ? hideAssistant : showAssistant} />}
+        actions={dock.available && <AssistantToggle pressed={dock.open} shortcut={assistantShortcutLabel()} onClick={dock.open ? hideAssistant : showAssistant} />}
       />
       <main id={MAIN_ID} className="flex min-h-0 flex-1 flex-col">
         <Workspace panes={panes} active={pane} onActiveChange={setPane} />

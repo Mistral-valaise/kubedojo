@@ -17,7 +17,6 @@ import { Provisioning } from "../components/Provisioning";
 import { Rating } from "../components/Rating";
 import { Results } from "../components/Results";
 import { Split } from "../components/Split";
-import { Terminal } from "../components/Terminal";
 import { TerminalTabs } from "../components/TerminalTabs";
 import { Footer } from "../components/Footer";
 import { WorkspaceHeader } from "../components/WorkspaceHeader";
@@ -219,18 +218,39 @@ function ExamWorkspace({ session, track, onSession, refresh }: {
   // What the screen shows stays as typed; a save that failed is named, with a
   // way to send it again, because an exam note that is silently lost is gone.
   const [unsaved, setUnsaved] = useState<Record<string, Unsaved>>({});
-  const mark = (id: string, what: keyof Unsaved, failed: boolean) =>
-    setUnsaved((u) => ({ ...u, [id]: { ...u[id], [what]: failed } }));
-  const saveNote = (id: string, text: string) =>
-    api.patchQuestion(session.id, id, { note: text }).then(() => mark(id, "note", false), () => mark(id, "note", true));
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  const mark = useCallback((id: string, what: keyof Unsaved, failed: boolean) => {
+    if (mounted.current) setUnsaved((u) => ({ ...u, [id]: { ...u[id], [what]: failed } }));
+  }, []);
+  const saveNote = useCallback((id: string, text: string) =>
+    api.patchQuestion(session.id, id, { note: text }).then(() => mark(id, "note", false), () => mark(id, "note", true)),
+  [session.id, mark]);
   const saveFlag = (id: string, flagged: boolean) =>
     api.patchQuestion(session.id, id, { flagged }).then(() => mark(id, "flag", false), () => mark(id, "flag", true));
   const saveTimer = useRef<number>(0);
+  const pendingNotes = useRef<Record<string, string>>({});
+  const flushNotes = useCallback(async () => {
+    window.clearTimeout(saveTimer.current);
+    saveTimer.current = 0;
+    const entries = Object.entries(pendingNotes.current);
+    if (entries.length === 0) return;
+    pendingNotes.current = {};
+    await Promise.all(entries.map(([id, text]) => saveNote(id, text)));
+  }, [saveNote]);
+  useEffect(() => () => { void flushNotes(); }, [flushNotes]);
   const setNote = (text: string) => {
     setNotes((n) => ({ ...n, [cur.id]: text }));
+    pendingNotes.current[cur.id] = text;
     window.clearTimeout(saveTimer.current);
-    const id = cur.id;
-    saveTimer.current = window.setTimeout(() => void saveNote(id, text), 600);
+    saveTimer.current = window.setTimeout(() => { void flushNotes(); }, 600);
+  };
+  const goTo = (nextIdx: number) => {
+    void flushNotes();
+    setIdx(nextIdx);
   };
   const toggleFlag = () => {
     const v = !flags[cur.id];
@@ -244,7 +264,7 @@ function ExamWorkspace({ session, track, onSession, refresh }: {
   };
   const finish = async () => {
     setBusy(true);
-    await queue.current; // an answer still being saved must count
+    await Promise.all([queue.current, flushNotes()]); // answers and notes still being saved must count
     try { onSession(await api.finish(session.id)); } catch { await refresh(); }
   };
 
@@ -264,7 +284,7 @@ function ExamWorkspace({ session, track, onSession, refresh }: {
         <div className={cx("flex flex-wrap items-center gap-x-4 gap-y-2", column)}>
           <nav className="flex flex-wrap gap-1.5" aria-label={t("Questions")}>
             {qs.map((q, i) => (
-              <button key={q.id} onClick={() => setIdx(i)} aria-current={i === idx}
+              <button key={q.id} onClick={() => goTo(i)} aria-current={i === idx}
                 // The state is in the name, in the border and in the flag mark: never in colour alone.
                 // Only a quiz knows whether a question is answered: a task is solved in the terminal.
                 aria-label={[t("{item} {n}", { item: w.item, n: i + 1 }), quiz && (answered(q.id) ? t("answered") : t("not answered")), flags[q.id] && t("flagged")].filter(Boolean).join(", ")}
@@ -348,12 +368,12 @@ function ExamWorkspace({ session, track, onSession, refresh }: {
       </div>
       <div className={cx("shrink-0 border-t bg-panel py-2.5", bar)}>
         <div className={cx("flex items-center gap-2", column)}>
-          <Button size="sm" disabled={idx === 0} onClick={() => setIdx(idx - 1)} icon={<ChevronLeft className="size-4" aria-hidden />}>{t("Previous")}</Button>
+          <Button size="sm" disabled={idx === 0} onClick={() => goTo(idx - 1)} icon={<ChevronLeft className="size-4" aria-hidden />}>{t("Previous")}</Button>
           <Button size="sm" variant={flags[cur.id] ? "secondary" : "ghost"} onClick={toggleFlag} aria-pressed={!!flags[cur.id]}
             icon={<Flag className={cx("size-3.5", flags[cur.id] && "fill-warn text-warn")} aria-hidden />}>
             {flags[cur.id] ? t("Flagged") : t("Flag for review")}
           </Button>
-          <Button size="sm" className="ml-auto" disabled={idx === qs.length - 1} onClick={() => setIdx(idx + 1)}>{t("Next")}<ChevronRight className="size-4" aria-hidden /></Button>
+          <Button size="sm" className="ml-auto" disabled={idx === qs.length - 1} onClick={() => goTo(idx + 1)}>{t("Next")}<ChevronRight className="size-4" aria-hidden /></Button>
         </div>
       </div>
     </div>
@@ -512,7 +532,7 @@ function ReportView({ session, track }: { session: Session; track: Track }) {
       </div>
       {panel && !docked && <Modal sheet title={t("Assistant")} onClose={() => setAbout(null)}>{panel}</Modal>}
       {/* A share of the window, within limits: usable on a phone in landscape, and not half of a tall screen. */}
-      {term && <div className="h-[clamp(12rem,40dvh,28rem)] shrink-0 border-t border-term-line"><Terminal sessionId={session.id} /></div>}
+      {term && <div className="h-[clamp(12rem,40dvh,28rem)] shrink-0 border-t border-term-line"><TerminalTabs sessionId={session.id} /></div>}
     </div>
   );
 }

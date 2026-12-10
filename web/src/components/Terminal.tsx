@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { type Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { Terminal as XTerm } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
+import { SearchAddon } from "@xterm/addon-search";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { RotateCw } from "lucide-react";
 import { t } from "../i18n";
@@ -36,7 +37,40 @@ export function terminalTheme(root: Element = document.documentElement): Termina
   return theme;
 }
 
-const FONT_SIZE = 13.5;
+export const TERMINAL_FONT_SIZE_KEY = "kubedojo.terminal.fontSize";
+export const DEFAULT_FONT_SIZE = 13.5;
+export const MIN_FONT_SIZE = 11;
+export const MAX_FONT_SIZE = 20;
+export const FONT_SIZE_STEP = 1;
+
+const FONT_SIZE = DEFAULT_FONT_SIZE;
+
+/** Clamps a terminal font size to the supported 11px..20px range. */
+export function clampFontSize(size: number): number {
+  if (!Number.isFinite(size)) return DEFAULT_FONT_SIZE;
+  return Math.round(Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, size)) * 10) / 10;
+}
+
+/** Reads the persisted terminal font size from localStorage, or the default. */
+export function loadTerminalFontSize(): number {
+  try {
+    const raw = localStorage.getItem(TERMINAL_FONT_SIZE_KEY);
+    if (raw === null) return DEFAULT_FONT_SIZE;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) ? clampFontSize(parsed) : DEFAULT_FONT_SIZE;
+  } catch {
+    return DEFAULT_FONT_SIZE;
+  }
+}
+
+/** Persists the terminal font size in localStorage. */
+export function saveTerminalFontSize(size: number): void {
+  try {
+    localStorage.setItem(TERMINAL_FONT_SIZE_KEY, String(clampFontSize(size)));
+  } catch {
+    /* private browsing or storage full */
+  }
+}
 /** The face fonts.css declares; the rest is what a browser without it falls back to. */
 const MONO_FACE = '"JetBrains Mono Variable"';
 const FONT_FAMILY = `${MONO_FACE}, "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace`;
@@ -73,8 +107,8 @@ export function resetMonoFontWait() {
 /** WebSocket close code the server sends when the session has no terminal slot left. */
 export const CLOSE_TERMINAL_LIMIT = 4429;
 
-/** Tab actions a focused terminal can trigger from the keyboard. */
-export type TerminalShortcut = "new" | "close" | "next" | "previous" | { select: number };
+/** Tab and toolbar actions a focused terminal can trigger from the keyboard. */
+export type TerminalShortcut = "new" | "close" | "next" | "previous" | "find" | { select: number };
 
 /** True on macOS, where Option is the third-level shift that types | [ ] { } @ \ ~ on many layouts. */
 export function isMac(nav: { platform?: string; userAgentData?: { platform?: string } } = navigator): boolean {
@@ -87,12 +121,18 @@ export function shortcutModifiers(mac = isMac()): string {
   return mac ? "Ctrl+Option" : "Alt+Shift";
 }
 
+/** Keyboard shortcut label for terminal scrollback search. */
+export function searchShortcutLabel(mac = isMac()): string {
+  return mac ? "Cmd+F" : "Ctrl+Shift+F";
+}
+
 type ShortcutEvent = Pick<KeyboardEvent, "type" | "altKey" | "shiftKey" | "ctrlKey" | "metaKey" | "code">
   & { getModifierState?: (key: string) => boolean };
 
 /**
  * The tab shortcuts: modifiers + T/W/arrows/1-9, matched on `code` so they sit
- * on the same physical keys on every layout.
+ * on the same physical keys on every layout. Also recognises Ctrl+Shift+F (and
+ * Cmd+F on macOS) for scrollback search without clobbering Ctrl+C / Ctrl+R / Ctrl+F.
  *
  * The modifiers must never be ones a keyboard layout uses to type characters,
  * or the shortcut swallows them:
@@ -102,7 +142,12 @@ type ShortcutEvent = Pick<KeyboardEvent, "type" | "altKey" | "shiftKey" | "ctrlK
  *    key pressed with AltGr is never a shortcut.
  */
 export function shortcutOf(ev: ShortcutEvent, mac = isMac()): TerminalShortcut | null {
-  if (ev.type !== "keydown" || ev.metaKey || !ev.altKey) return null;
+  if (ev.type !== "keydown") return null;
+  if (ev.code === "KeyF") {
+    if (ev.ctrlKey && ev.shiftKey && !ev.altKey && !ev.metaKey) return "find";
+    if (mac && ev.metaKey && !ev.ctrlKey && !ev.altKey && !ev.shiftKey) return "find";
+  }
+  if (ev.metaKey || !ev.altKey) return null;
   if (mac ? !ev.ctrlKey || ev.shiftKey : !ev.shiftKey || ev.ctrlKey) return null;
   if (!mac && ev.getModifierState?.("AltGraph")) return null;
   switch (ev.code) {
@@ -115,6 +160,14 @@ export function shortcutOf(ev: ShortcutEvent, mac = isMac()): TerminalShortcut |
   return digit ? { select: Number(digit[1]) } : null;
 }
 
+/** Imperative controls exposed by a mounted Terminal for scrollback search and focus. */
+export interface TerminalHandle {
+  findNext: (term: string, options?: { incremental?: boolean }) => boolean;
+  findPrevious: (term: string) => boolean;
+  clearSearch: () => void;
+  focus: () => void;
+}
+
 /**
  * Browser terminal: one shell in the session's `candidate@terminal` container.
  * Every mounted Terminal is its own shell with its own scrollback; all of them
@@ -123,32 +176,51 @@ export function shortcutOf(ev: ShortcutEvent, mac = isMac()): TerminalShortcut |
  * `active` is false for a terminal in a background tab: it stays connected and
  * keeps its scrollback, but does not take focus or "Run" commands.
  */
-export function Terminal({ sessionId, active = true, onShortcut }: {
-  sessionId: string; active?: boolean; onShortcut?: (s: TerminalShortcut) => void;
+export function Terminal({ sessionId, active = true, fontSize = DEFAULT_FONT_SIZE, onShortcut, ref }: {
+  sessionId: string; active?: boolean; fontSize?: number; onShortcut?: (s: TerminalShortcut) => void; ref?: Ref<TerminalHandle>;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<"connecting" | "open" | "closed" | "limit">("connecting");
   const [attempt, setAttempt] = useState(0);
+  const clampedFontSize = clampFontSize(fontSize);
   // The effect below owns the xterm instance; these let the other effects and
   // callbacks reach the current one without re-creating it.
-  const live = useRef<{ activate: () => void } | null>(null);
+  const live = useRef<{
+    activate: () => void;
+    setFontSize: (size: number) => void;
+    findNext: (term: string, options?: { incremental?: boolean }) => boolean;
+    findPrevious: (term: string) => boolean;
+    clearSearch: () => void;
+    focus: () => void;
+  } | null>(null);
   const activeRef = useRef(active);
   activeRef.current = active;
+  const fontSizeRef = useRef(clampedFontSize);
+  fontSizeRef.current = clampedFontSize;
   const shortcutRef = useRef(onShortcut);
   shortcutRef.current = onShortcut;
+
+  useImperativeHandle(ref, () => ({
+    findNext: (term, options) => live.current?.findNext(term, options) ?? false,
+    findPrevious: (term) => live.current?.findPrevious(term) ?? false,
+    clearSearch: () => live.current?.clearSearch(),
+    focus: () => live.current?.focus(),
+  }), []);
 
   useEffect(() => {
     const el = host.current;
     if (!el) return;
     const term = new XTerm({
       theme: terminalTheme(), fontFamily: FONT_FAMILY,
-      fontSize: FONT_SIZE, lineHeight: 1.25, scrollback: 10000, allowProposedApi: true,
+      fontSize: fontSizeRef.current, lineHeight: 1.25, scrollback: 10000, allowProposedApi: true,
       cursorBlink: !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
       // No macOptionIsMeta: it would send ESC+key for Option+key, and layouts that
       // type | @ [ ] { } \ ~ with Option (German, French, …) could not enter them.
     });
     const fit = new FitAddon();
+    const search = new SearchAddon();
     term.loadAddon(fit);
+    term.loadAddon(search);
     term.loadAddon(new WebLinksAddon());
     term.attachCustomKeyEventHandler((ev) => {
       const shortcut = shortcutRef.current ? shortcutOf(ev) : null;
@@ -190,6 +262,24 @@ export function Terminal({ sessionId, active = true, onShortcut }: {
           try { fit.fit(); } catch { /* hidden */ }
           term.focus();
         },
+        setFontSize: (size: number) => {
+          if (!term.options || term.options.fontSize === size) return;
+          term.options.fontSize = size;
+          try { fit.fit(); } catch { /* hidden */ }
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: "resize", cols: term.cols, rows: term.rows }));
+          }
+        },
+        findNext: (query: string, options?: { incremental?: boolean }) => {
+          if (!query) { search.clearDecorations(); return false; }
+          return search.findNext(query, options);
+        },
+        findPrevious: (query: string) => {
+          if (!query) { search.clearDecorations(); return false; }
+          return search.findPrevious(query);
+        },
+        clearSearch: () => search.clearDecorations(),
+        focus: () => term.focus(),
       };
       if (activeRef.current) activateTerminal(send);
       const onData = term.onData((d) => ws.readyState === WebSocket.OPEN && ws.send(enc.encode(d)));
@@ -235,6 +325,11 @@ export function Terminal({ sessionId, active = true, onShortcut }: {
     const raf = requestAnimationFrame(() => live.current?.activate());
     return () => cancelAnimationFrame(raf);
   }, [active, attempt]);
+
+  // Update font size live without restarting the shell.
+  useEffect(() => {
+    live.current?.setFontSize(clampedFontSize);
+  }, [clampedFontSize]);
 
   return (
     <div className="term-surface relative h-full w-full bg-term">

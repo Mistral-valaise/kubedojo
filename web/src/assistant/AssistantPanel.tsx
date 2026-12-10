@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { ArrowUp, Check, Copy, MessageSquarePlus, RotateCw, Settings, Sparkles, Square, TriangleAlert, X } from "lucide-react";
+import { ArrowUp, Ban, Check, Copy, MessageSquarePlus, RotateCw, Settings, Sparkles, Square, TriangleAlert, X } from "lucide-react";
 import type { AssistantStatus, Track } from "../api";
 import { refreshConfig, useConfig } from "../config";
 import { plural, t } from "../i18n";
@@ -259,6 +259,23 @@ function Answer({ message: m, w, onRetry }: { message: ChatMessage; w: Words; on
     <div className="flex min-w-0 flex-col gap-2.5">
       {looked.length > 0 && !waiting && (
         <span className="self-start rounded-md border bg-panel2 px-2 py-0.5 text-xs text-muted">{t("Looked at: {list}", { list: looked.join(", ") })}</span>
+      )}
+      {m.tools && m.tools.length > 0 && (
+        <ul aria-label={t("Tool activity")} className="flex flex-wrap gap-1.5">
+          {m.tools.map((tl, idx) => (
+            <li key={`${tl.name}-${tl.summary}-${idx}`}
+              className={cx("inline-flex max-w-full items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-xs",
+                tl.status === "denied" ? "border-bad/40 bg-bad-soft text-bad" : "bg-panel2 text-muted")}>
+              {tl.status === "running" && <Spinner className="size-3 shrink-0" />}
+              {tl.status === "done" && <Check className="size-3 shrink-0 text-ok" aria-hidden />}
+              {tl.status === "denied" && <Ban className="size-3 shrink-0 text-bad" aria-hidden />}
+              <span className="truncate">{tl.summary ? `${tl.name} ${tl.summary}` : tl.name}</span>
+              <span className="sr-only">
+                {tl.status === "running" ? t("running") : tl.status === "denied" ? t("blocked") : t("done")}
+              </span>
+            </li>
+          ))}
+        </ul>
       )}
       {waiting ? (
         <div className="flex items-center gap-2.5 text-label text-muted"><Spinner />{stageNote(stage)}</div>

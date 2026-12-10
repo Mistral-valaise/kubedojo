@@ -41,17 +41,33 @@ else
   echo "warning: cgroup v1: the containers of this sandbox do not count against the Pod's limits" >&2
 fi
 
-dockerd-entrypoint.sh dockerd --host=unix:///var/run/docker.sock --host=tcp://0.0.0.0:2375 \
-  ${cgroup_parent:+--cgroup-parent="$cgroup_parent"} &
+tls_dir="${KUBEDOJO_TLS_CERTDIR:-/certs}"
+if [ -f "$tls_dir/ca.pem" ] && [ -f "$tls_dir/server-cert.pem" ] && [ -f "$tls_dir/server-key.pem" ]; then
+  dockerd-entrypoint.sh dockerd \
+    --tlsverify \
+    --tlscacert="$tls_dir/ca.pem" \
+    --tlscert="$tls_dir/server-cert.pem" \
+    --tlskey="$tls_dir/server-key.pem" \
+    --host=unix:///var/run/docker.sock \
+    --host=tcp://0.0.0.0:2376 \
+    ${cgroup_parent:+--cgroup-parent="$cgroup_parent"} &
+elif [ "${KUBEDOJO_ALLOW_INSECURE_DOCKER:-}" = "1" ]; then
+  echo "warning: starting dockerd without TLS on tcp://0.0.0.0:2375 (KUBEDOJO_ALLOW_INSECURE_DOCKER=1)" >&2
+  dockerd-entrypoint.sh dockerd --host=unix:///var/run/docker.sock --host=tcp://0.0.0.0:2375 \
+    ${cgroup_parent:+--cgroup-parent="$cgroup_parent"} &
+else
+  echo "error: mTLS certificates missing in $tls_dir (expected ca.pem, server-cert.pem, server-key.pem); refusing to start unauthenticated dockerd" >&2
+  exit 1
+fi
 pid=$!
 i=0
-until docker info >/dev/null 2>&1; do
+until DOCKER_HOST=unix:///var/run/docker.sock docker info >/dev/null 2>&1; do
   i=$((i + 1)); [ "$i" -gt 120 ] && { echo "dockerd did not start" >&2; exit 1; }
   sleep 1
 done
 for tar in /images/*.tar; do
   echo "loading $tar"
-  docker load -q -i "$tar"
+  DOCKER_HOST=unix:///var/run/docker.sock docker load -q -i "$tar"
 done
 touch /run/kubedojo-ready
 echo "sandbox host ready"

@@ -144,27 +144,34 @@ jobs:
           tags: |
             ${{ env.REGISTRY }}/kubedojo-linux:trixie
             ${{ env.REGISTRY }}/kubedojo-linux:trixie-${{ github.ref_name }}
-      # The sandbox host carries the node, terminal and linux images as tarballs.
-      # It is built for amd64 only; build it yourself with `make sandbox-host`
-      # for arm64 sandbox nodes.
-      - name: Sandbox host image (amd64)
+      # The sandbox host carries the node, terminal and linux images as tarballs,
+      # built for both amd64 and arm64 and published as one multi-arch index.
+      - name: Sandbox host image (amd64 + arm64)
         id: sandbox-host
         run: |
+          set -euo pipefail
           # By the tags of this release, which nothing overwrites.
-          docker pull --platform linux/amd64 $REGISTRY/kubedojo-node:$K8S_VERSION-${{ github.ref_name }}
-          docker pull --platform linux/amd64 $REGISTRY/kubedojo-terminal:$K8S_VERSION-${{ github.ref_name }}
-          docker pull --platform linux/amd64 $REGISTRY/kubedojo-linux:trixie-${{ github.ref_name }}
-          docker tag $REGISTRY/kubedojo-node:$K8S_VERSION-${{ github.ref_name }} kubedojo/node:$K8S_VERSION
-          docker tag $REGISTRY/kubedojo-terminal:$K8S_VERSION-${{ github.ref_name }} kubedojo/terminal:$K8S_VERSION
-          docker tag $REGISTRY/kubedojo-linux:trixie-${{ github.ref_name }} kubedojo/linux:trixie
-          docker save -o images/sandbox-host/node.tar kubedojo/node:$K8S_VERSION
-          docker save -o images/sandbox-host/terminal.tar kubedojo/terminal:$K8S_VERSION
-          docker save -o images/sandbox-host/linux.tar kubedojo/linux:trixie
-          docker build --platform linux/amd64 -t $REGISTRY/kubedojo-sandbox-host:${{ github.ref_name }} images/sandbox-host
-          docker push $REGISTRY/kubedojo-sandbox-host:${{ github.ref_name }}
-          # The digest the registry stored, for the signature below.
-          digest=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$REGISTRY/kubedojo-sandbox-host:${{ github.ref_name }}" \
-            | sed -n "s|^$REGISTRY/kubedojo-sandbox-host@||p" | head -n1)
+          for arch in amd64 arm64; do
+            docker pull --platform "linux/$arch" "$REGISTRY/kubedojo-node:$K8S_VERSION-${{ github.ref_name }}"
+            docker pull --platform "linux/$arch" "$REGISTRY/kubedojo-terminal:$K8S_VERSION-${{ github.ref_name }}"
+            docker pull --platform "linux/$arch" "$REGISTRY/kubedojo-linux:trixie-${{ github.ref_name }}"
+            docker tag "$REGISTRY/kubedojo-node:$K8S_VERSION-${{ github.ref_name }}" "kubedojo/node:$K8S_VERSION"
+            docker tag "$REGISTRY/kubedojo-terminal:$K8S_VERSION-${{ github.ref_name }}" "kubedojo/terminal:$K8S_VERSION"
+            docker tag "$REGISTRY/kubedojo-linux:trixie-${{ github.ref_name }}" "kubedojo/linux:trixie"
+            docker save -o images/sandbox-host/node.tar "kubedojo/node:$K8S_VERSION"
+            docker save -o images/sandbox-host/terminal.tar "kubedojo/terminal:$K8S_VERSION"
+            docker save -o images/sandbox-host/linux.tar "kubedojo/linux:trixie"
+            docker buildx build --platform "linux/$arch" --push --sbom=true --provenance=mode=max \
+              -t "$REGISTRY/kubedojo-sandbox-host:${{ github.ref_name }}-$arch" images/sandbox-host
+            rm -f images/sandbox-host/node.tar images/sandbox-host/terminal.tar images/sandbox-host/linux.tar
+          done
+          docker buildx imagetools create \
+            -t "$REGISTRY/kubedojo-sandbox-host:${{ github.ref_name }}" \
+            "$REGISTRY/kubedojo-sandbox-host:${{ github.ref_name }}-amd64" \
+            "$REGISTRY/kubedojo-sandbox-host:${{ github.ref_name }}-arm64"
+          # The manifest-list digest the registry stored, for the signature below.
+          digest=$(docker buildx imagetools inspect "$REGISTRY/kubedojo-sandbox-host:${{ github.ref_name }}" \
+            --format '{{json .Manifest.Digest}}' | tr -d '"')
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
       # Keyless signatures (Sigstore), stored in the registry next to the images.
       # Always by digest, never by tag: a tag can be moved, a digest cannot.

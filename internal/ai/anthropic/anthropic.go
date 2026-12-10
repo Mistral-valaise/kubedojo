@@ -3,6 +3,7 @@ package anthropic
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -132,14 +133,57 @@ func (p *Provider) params(req ai.Request) sdk.BetaMessageNewParams {
 		// The system prompt never changes, so it is the cached prefix.
 		params.System = []sdk.BetaTextBlockParam{{Text: req.System, CacheControl: sdk.NewBetaCacheControlEphemeralParam()}}
 	}
+	if len(req.Tools) > 0 {
+		for _, td := range req.Tools {
+			var schemaMap map[string]any
+			if len(td.Parameters) > 0 {
+				_ = json.Unmarshal(td.Parameters, &schemaMap)
+			}
+			if schemaMap == nil {
+				schemaMap = map[string]any{"type": "object"}
+			}
+			tool := &sdk.BetaToolParam{
+				Name:        td.Name,
+				InputSchema: sdk.BetaToolInputSchema(schemaMap),
+			}
+			if td.Description != "" {
+				tool.Description = sdk.String(td.Description)
+			}
+			params.Tools = append(params.Tools, sdk.BetaToolUnionParam{OfTool: tool})
+		}
+	}
 	for _, m := range req.Messages {
-		block := sdk.NewBetaTextBlock(m.Content)
-		if m.Role == "assistant" {
-			params.Messages = append(params.Messages, sdk.BetaMessageParam{
-				OfAssistant: &sdk.BetaAssistantMessageParam{Content: []sdk.BetaContentBlockParamUnion{block}}})
+		if m.ToolResult != nil {
+			blk := sdk.NewBetaToolResultBlock(m.ToolResult.ToolCallID, m.ToolResult.Content, m.ToolResult.IsError)
+			// Anthropic expects consecutive tool_result blocks from one assistant
+			// turn in a single user message.
+			if n := len(params.Messages); n > 0 && params.Messages[n-1].OfUser != nil {
+				params.Messages[n-1].OfUser.Content = append(params.Messages[n-1].OfUser.Content, blk)
+			} else {
+				params.Messages = append(params.Messages, sdk.NewBetaUserMessage(blk))
+			}
 			continue
 		}
-		params.Messages = append(params.Messages, sdk.NewBetaUserMessage(block))
+		if m.Role == "assistant" {
+			var blocks []sdk.BetaContentBlockParamUnion
+			if m.Content != "" || len(m.ToolCalls) == 0 {
+				blocks = append(blocks, sdk.NewBetaTextBlock(m.Content))
+			}
+			for _, tc := range m.ToolCalls {
+				var input any = map[string]any{}
+				if len(tc.Arguments) > 0 {
+					var parsed any
+					if json.Unmarshal(tc.Arguments, &parsed) == nil && parsed != nil {
+						input = parsed
+					}
+				}
+				blocks = append(blocks, sdk.NewBetaToolUseBlock(tc.ID, input, tc.Name))
+			}
+			params.Messages = append(params.Messages, sdk.BetaMessageParam{
+				OfAssistant: &sdk.BetaAssistantMessageParam{Content: blocks}})
+			continue
+		}
+		params.Messages = append(params.Messages, sdk.NewBetaUserMessage(sdk.NewBetaTextBlock(m.Content)))
 	}
 	// Models with safety classifiers can decline a request. Let the API
 	// re-serve such a request on a fallback model instead of failing.
@@ -197,11 +241,33 @@ func (p *Provider) result(msg sdk.BetaMessage) ai.Result {
 	if out.Model == "" {
 		out.Model = p.cfg.Model
 	}
+	for _, blk := range msg.Content {
+		if blk.Type != "tool_use" {
+			continue
+		}
+		tu := blk.AsToolUse()
+		args := json.RawMessage(tu.JSON.Input.Raw())
+		if len(args) == 0 {
+			if raw, err := json.Marshal(tu.Input); err == nil {
+				args = raw
+			}
+		}
+		if len(args) == 0 || string(args) == "null" {
+			args = json.RawMessage(`{}`)
+		}
+		out.ToolCalls = append(out.ToolCalls, ai.ToolCall{
+			ID:        tu.ID,
+			Name:      tu.Name,
+			Arguments: args,
+		})
+	}
 	switch msg.StopReason {
 	case sdk.BetaStopReasonEndTurn, sdk.BetaStopReasonStopSequence:
 		out.FinishReason = "stop"
 	case sdk.BetaStopReasonMaxTokens:
 		out.FinishReason = "length"
+	case sdk.BetaStopReasonToolUse:
+		out.FinishReason = "tool_calls"
 	default:
 		out.FinishReason = string(msg.StopReason)
 	}

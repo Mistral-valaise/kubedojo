@@ -1,7 +1,7 @@
-{{- /* Sandbox Pods expose an unauthenticated Docker daemon. Nothing but the
-       kubedojo server of this release may connect to them, and they may not
-       reach the cluster's own Pods, its nodes or its API server. The internet
-       stays open for image pulls.
+{{- /* Sandbox Pods expose an mTLS-authenticated Docker daemon on TCP 2376.
+       As defense-in-depth, nothing but the kubedojo server of this release may
+       reach that port, and sandboxes may not reach the cluster's own Pods, its
+       nodes or its API server. The internet stays open for image pulls.
 
        Two policies with the same rules: one for the sandbox Pods of this
        release, and one for sandbox Pods without a release label, which
@@ -14,7 +14,7 @@ ingress:
       - podSelector:
           matchLabels: {{- include "kubedojo.selector" . | nindent 12 }}
     ports:
-      - {protocol: TCP, port: 2375}
+      - {protocol: TCP, port: 2376}
 egress:
   - to:
       - namespaceSelector: {}
@@ -43,7 +43,21 @@ egress:
             - 169.254.0.0/16
             - 100.64.0.0/10
             {{- range (default list .Values.sandbox.networkPolicy.extraExceptCIDRs) }}
+            {{- if not (contains ":" .) }}
             - {{ . }}
+            {{- end }}
+            {{- end }}
+      - ipBlock:
+          cidr: ::/0
+          # IPv6 ULA, link-local and loopback ranges.
+          except:
+            - fc00::/7
+            - fe80::/10
+            - ::1/128
+            {{- range (default list .Values.sandbox.networkPolicy.extraExceptCIDRs) }}
+            {{- if contains ":" . }}
+            - {{ . }}
+            {{- end }}
             {{- end }}
 {{- end }}
 {{- if .Values.sandbox.networkPolicy.enabled }}

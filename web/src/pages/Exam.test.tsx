@@ -16,7 +16,9 @@ const server = {
   status: "running" as Session["status"],
   answers: {} as Record<string, string[]>,
   flagged: {} as Record<string, boolean>,
+  notes: {} as Record<string, string>,
   patches: [] as { q: string; body: unknown }[],
+  finishOrder: [] as string[],
   failSave: false,
   // The track of the session and its questions; `solved` grades a track of tasks.
   track: kcnaQuiz as Track, ids: ["placing-pods", "listing-pods"], solved: [] as string[],
@@ -31,7 +33,7 @@ function session(): Session {
     id: "s1", mode: "exam", track: server.track.id, status: server.status, createdAt: "", durationMinutes: 45, envs: {}, log: null,
     now: new Date().toISOString(), deadline: new Date(Date.now() + 45 * 60_000).toISOString(), remainingSeconds: 45 * 60,
     questions: ids.map((id): QState => ({
-      id, status: "ready", flagged: !!server.flagged[id], note: "", hintsUsed: 0, solutionViewed: false, answer: server.answers[id],
+      id, status: "ready", flagged: !!server.flagged[id], note: server.notes[id] ?? "", hintsUsed: 0, solutionViewed: false, answer: server.answers[id],
       last: finished() ? { questionId: id, score: passed(id) ? 1 : 0, max: 1, passed: passed(id), checks: [], at: "" } : undefined,
     })),
     meta: Object.fromEntries(server.track.questions!.map((q) => [q.id, { title: q.title, domain: q.domain, points: q.points, host: server.track.kind === "theory" ? "" : "linux1" }])),
@@ -45,23 +47,27 @@ function session(): Session {
 vi.mock("../api", async (original) => ({
   ...(await original<typeof import("../api")>()),
   api: {
-    config: async () => ({ version: "test", tutor: false, user: "", maxTerminals: 1 }),
+    config: async () => ({ version: "test", user: "", maxTerminals: 1 }),
     track: async () => server.track,
     session: async () => session(),
     question: async (_s: string, q: string) => (server.track.kind === "theory"
       ? questionView(q, choiceView({ answer: server.answers[q] ?? [] }, finished()), finished() ? passed(q) : undefined)
       : { question: exercises.find((x) => x.id === q)!, task: "Solve this exercise on: `ssh linux1`", host: "linux1", state: session().questions!.find((x) => x.id === q)! }),
-    patchQuestion: async (_s: string, q: string, body: { answer?: string[]; flagged?: boolean }) => {
+    patchQuestion: async (_s: string, q: string, body: { answer?: string[]; flagged?: boolean; note?: string }) => {
       server.patches.push({ q, body });
+      if (body.note !== undefined) {
+        server.finishOrder.push(`note:${q}:${body.note}`);
+        server.notes[q] = body.note;
+      }
       if (body.answer && server.failSave) throw new Error("the exam is over");
       if (body.answer) server.answers[q] = body.answer;
       if (body.flagged !== undefined) server.flagged[q] = body.flagged;
     },
-    finish: async () => { server.status = "finished"; return session(); },
+    finish: async () => { server.finishOrder.push("finish"); server.status = "finished"; return session(); },
   },
 }));
-vi.mock("../components/TerminalTabs", () => ({ TerminalTabs: () => <div>terminal</div> }));
-vi.mock("../components/Terminal", () => ({ Terminal: () => <div>terminal</div> }));
+vi.mock("../components/TerminalTabs", () => ({ TerminalTabs: () => <div data-testid="terminal-tabs">terminal</div> }));
+vi.mock("../components/Terminal", () => ({ Terminal: () => <div data-testid="single-terminal">terminal</div> }));
 
 import { ExamPage } from "./Exam";
 
@@ -77,7 +83,7 @@ const pill = (name: RegExp) => within(screen.getByRole("navigation", { name: "Qu
 
 beforeEach(() => {
   Object.assign(server, {
-    status: "running", answers: {}, flagged: {}, patches: [], failSave: false,
+    status: "running", answers: {}, flagged: {}, notes: {}, patches: [], finishOrder: [], failSave: false,
     track: kcnaQuiz, ids: ["placing-pods", "listing-pods"], solved: [],
   });
   sessionStorage.clear();
@@ -272,10 +278,28 @@ describe("skills assessment", () => {
     expect(within(screen.getByRole("dialog")).getByText("2 exercises are still flagged for review.")).toBeTruthy();
   });
 
-  it("reports a quick round of a skills track in its own words", async () => {
+  it("reports a quick round of a skills track in its own words and opens multi-tab TerminalTabs in the report", async () => {
     Object.assign(server, { status: "finished", solved: ["first-edit", "find-files"] });
     open();
     expect(await screen.findByRole("heading", { level: 1, name: "You passed this quick round." })).toBeTruthy();
     expect(screen.getByText("Only a full skills assessment counts toward readiness on the path.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Open terminal" }));
+    expect(screen.getByTestId("terminal-tabs")).toBeTruthy();
+    expect(screen.queryByTestId("single-terminal")).toBeNull();
+  });
+
+  it("flushes dirty notes immediately before finishing the exam", async () => {
+    open();
+    await screen.findByText("Exercise 1 of 2");
+    const noteBox = screen.getByLabelText("Notes");
+    fireEvent.change(noteBox, { target: { value: "check /etc/fstab" } });
+    // Immediately finish without waiting for the 600ms debounce timer.
+    fireEvent.click(screen.getByRole("button", { name: "Finish assessment" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Finish and grade" }));
+
+    expect(await screen.findByText("Score by domain")).toBeTruthy();
+    expect(server.notes["first-edit"]).toBe("check /etc/fstab");
+    expect(server.finishOrder).toEqual(["note:first-edit:check /etc/fstab", "finish"]);
   });
 });

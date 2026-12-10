@@ -4,21 +4,41 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 // xterm needs a real canvas; a stub that records its options is enough here.
 // What xterm does with real key events is covered in e2e/keyboard.spec.ts.
-const xterm = vi.hoisted(() => ({ options: [] as Record<string, unknown>[] }));
+const xterm = vi.hoisted(() => ({
+  options: [] as Record<string, unknown>[],
+  fits: 0,
+  searchCalls: [] as [string, ...unknown[]][],
+  searchMatch: true,
+}));
 vi.mock("@xterm/xterm", () => ({
   Terminal: class {
     cols = 80; rows = 24;
-    constructor(options: Record<string, unknown>) { xterm.options.push(options); }
+    options: Record<string, unknown>;
+    constructor(options: Record<string, unknown>) {
+      this.options = options;
+      xterm.options.push(options);
+    }
     loadAddon() {} open() {} focus() {} write() {} dispose() {}
     attachCustomKeyEventHandler() {}
     onData() { return { dispose() {} }; }
     onResize() { return { dispose() {} }; }
   },
 }));
-vi.mock("@xterm/addon-fit", () => ({ FitAddon: class { fit() {} } }));
+vi.mock("@xterm/addon-fit", () => ({ FitAddon: class { fit() { xterm.fits++; } } }));
+vi.mock("@xterm/addon-search", () => ({
+  SearchAddon: class {
+    findNext(term: string, opts?: unknown) { xterm.searchCalls.push(["findNext", term, opts]); return xterm.searchMatch; }
+    findPrevious(term: string) { xterm.searchCalls.push(["findPrevious", term]); return xterm.searchMatch; }
+    clearDecorations() { xterm.searchCalls.push(["clearDecorations"]); }
+  },
+}));
 vi.mock("@xterm/addon-web-links", () => ({ WebLinksAddon: class {} }));
 
-import { isMac, shortcutModifiers, shortcutOf, Terminal } from "./Terminal";
+import {
+  DEFAULT_FONT_SIZE, MAX_FONT_SIZE, MIN_FONT_SIZE, TERMINAL_FONT_SIZE_KEY,
+  Terminal, clampFontSize, isMac, loadTerminalFontSize, saveTerminalFontSize,
+  searchShortcutLabel, shortcutModifiers, shortcutOf, type TerminalHandle,
+} from "./Terminal";
 
 type Mods = Partial<Record<"altKey" | "shiftKey" | "ctrlKey" | "metaKey" | "altGraph", boolean>>;
 const key = (code: string, mods: Mods, type = "keydown") => ({
@@ -126,6 +146,31 @@ describe("shortcutOf", () => {
     expect(shortcutOf(key("KeyT", ctrlOption, "keyup"), MAC)).toBeNull();
     expect(shortcutOf(key("KeyT", altShift, "keyup"), OTHER)).toBeNull();
   });
+  it("recognises Ctrl+Shift+F everywhere and Cmd+F on macOS for scrollback search without clobbering Ctrl+F", () => {
+    expect(searchShortcutLabel(MAC)).toBe("Cmd+F");
+    expect(searchShortcutLabel(OTHER)).toBe("Ctrl+Shift+F");
+    expect(shortcutOf(key("KeyF", { ctrlKey: true, shiftKey: true }), OTHER)).toBe("find");
+    expect(shortcutOf(key("KeyF", { ctrlKey: true, shiftKey: true }), MAC)).toBe("find");
+    expect(shortcutOf(key("KeyF", { metaKey: true }), MAC)).toBe("find");
+    expect(shortcutOf(key("KeyF", { metaKey: true }), OTHER)).toBeNull();
+    // Plain Ctrl+F belongs to bash/readline (forward-char).
+    expect(shortcutOf(key("KeyF", { ctrlKey: true }), MAC)).toBeNull();
+    expect(shortcutOf(key("KeyF", { ctrlKey: true }), OTHER)).toBeNull();
+  });
+});
+
+describe("terminal font size helpers", () => {
+  afterEach(() => localStorage.clear());
+
+  it("clamps and persists terminal font sizes within 11..20px", () => {
+    expect(clampFontSize(8)).toBe(MIN_FONT_SIZE);
+    expect(clampFontSize(30)).toBe(MAX_FONT_SIZE);
+    expect(clampFontSize(Number.NaN)).toBe(DEFAULT_FONT_SIZE);
+    expect(loadTerminalFontSize()).toBe(DEFAULT_FONT_SIZE);
+    saveTerminalFontSize(16.5);
+    expect(localStorage.getItem(TERMINAL_FONT_SIZE_KEY)).toBe("16.5");
+    expect(loadTerminalFontSize()).toBe(16.5);
+  });
 });
 
 describe("Terminal", () => {
@@ -136,6 +181,46 @@ describe("Terminal", () => {
     render(createElement(Terminal, { sessionId: "s1" }));
     expect(xterm.options).toHaveLength(1);
     expect(xterm.options[0].macOptionIsMeta).toBeFalsy();
+    vi.unstubAllGlobals();
+  });
+
+  it("updates font size live, refits, sends a PTY resize, and delegates search calls", () => {
+    const sent: string[] = [];
+    vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+    vi.stubGlobal("WebSocket", Object.assign(
+      class { readyState = 1; send(msg: string) { sent.push(msg); } close() {} },
+      { OPEN: 1 },
+    ));
+    xterm.options.length = 0;
+    xterm.fits = 0;
+    xterm.searchCalls.length = 0;
+
+    let handle: TerminalHandle | null = null;
+    const view = render(createElement(Terminal, {
+      sessionId: "s1",
+      fontSize: 13.5,
+      ref: (h: TerminalHandle | null) => { handle = h; },
+    }));
+    expect(xterm.options[0].fontSize).toBe(13.5);
+    const fitsBefore = xterm.fits;
+
+    view.rerender(createElement(Terminal, {
+      sessionId: "s1",
+      fontSize: 16,
+      ref: (h: TerminalHandle | null) => { handle = h; },
+    }));
+    expect(xterm.options[0].fontSize).toBe(16);
+    expect(xterm.fits).toBeGreaterThan(fitsBefore);
+    expect(sent).toContain(JSON.stringify({ type: "resize", cols: 80, rows: 24 }));
+
+    expect(handle!.findNext("kubelet", { incremental: true })).toBe(true);
+    expect(handle!.findPrevious("kubelet")).toBe(true);
+    handle!.clearSearch();
+    expect(xterm.searchCalls).toEqual([
+      ["findNext", "kubelet", { incremental: true }],
+      ["findPrevious", "kubelet"],
+      ["clearDecorations"],
+    ]);
     vi.unstubAllGlobals();
   });
 });

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -158,7 +159,7 @@ func TestChatStreamsTextAndFillsTheResult(t *testing.T) {
 	// written to the cache. ai.Usage counts all of them as input.
 	want := ai.Result{ID: "msg_test_1", Model: "claude-opus-5-5", FinishReason: "stop",
 		Usage: ai.Usage{InputTokens: 1525, OutputTokens: 42, CacheReadTokens: 300, CacheWriteTokens: 1200}}
-	if res != want {
+	if !reflect.DeepEqual(res, want) {
 		t.Errorf("result:\n got %+v\nwant %+v", res, want)
 	}
 }
@@ -412,5 +413,90 @@ func TestNameServerAndConfig(t *testing.T) {
 	p, _ = New(Config{APIKey: testKey, BaseURL: base, HTTPClient: http.DefaultClient})
 	if host, port := p.Server(); host != "localhost" || port != 8080 {
 		t.Errorf("%s:%d", host, port)
+	}
+}
+
+func toolUseBlock(index int, id, name string, jsonParts ...string) []string {
+	out := []string{fmt.Sprintf(`{"type":"content_block_start","index":%d,"content_block":{"type":"tool_use","id":%q,"name":%q,"input":{}}}`, index, id, name)}
+	for _, p := range jsonParts {
+		out = append(out, fmt.Sprintf(`{"type":"content_block_delta","index":%d,"delta":{"type":"input_json_delta","partial_json":%q}}`, index, p))
+	}
+	return append(out, fmt.Sprintf(`{"type":"content_block_stop","index":%d}`, index))
+}
+
+func TestChatToolCallStreamingAndResultRoundTrip(t *testing.T) {
+	a := &api{events: join(
+		[]string{start("claude-opus-5-5", 0, 0)},
+		textBlock(0, "Checking the pod."),
+		toolUseBlock(1, "toolu_1", "kubectl_get", `{"kind":"po`, `ds","namespace":"app"}`),
+		stop("tool_use", 30),
+	)}
+	p := provider(t, a, nil)
+	req := ai.Request{
+		System: "SYS",
+		Tools: []ai.ToolDef{{
+			Name:        "kubectl_get",
+			Description: "Read resources",
+			Parameters:  json.RawMessage(`{"type":"object","properties":{"kind":{"type":"string"}},"required":["kind"]}`),
+		}},
+		Messages: []ai.Message{
+			{Role: "user", Content: "why is my pod pending?"},
+		},
+	}
+	var streamed strings.Builder
+	res, err := p.Chat(context.Background(), req, func(s string) error { streamed.WriteString(s); return nil })
+	if err != nil {
+		t.Fatalf("first call: %v", err)
+	}
+	if streamed.String() != "Checking the pod." {
+		t.Errorf("streamed = %q", streamed.String())
+	}
+	if res.FinishReason != "tool_calls" {
+		t.Errorf("FinishReason = %q, want tool_calls", res.FinishReason)
+	}
+	if len(res.ToolCalls) != 1 || res.ToolCalls[0].ID != "toolu_1" || res.ToolCalls[0].Name != "kubectl_get" {
+		t.Fatalf("ToolCalls = %+v", res.ToolCalls)
+	}
+	var parsed map[string]string
+	if err := json.Unmarshal(res.ToolCalls[0].Arguments, &parsed); err != nil || parsed["kind"] != "pods" || parsed["namespace"] != "app" {
+		t.Errorf("Arguments = %s (%v)", res.ToolCalls[0].Arguments, err)
+	}
+	// Verify tools were sent on the wire.
+	firstReq := a.reqs()[0].body
+	tools, _ := firstReq["tools"].([]any)
+	if len(tools) != 1 {
+		t.Fatalf("sent tools = %#v", firstReq["tools"])
+	}
+
+	// Second call: send assistant tool_use + two consecutive tool_results (grouped in one user message).
+	a.events = join([]string{start("claude-opus-5-5", 0, 0)}, textBlock(0, "It is waiting for a PVC."), stop("end_turn", 12))
+	req2 := ai.Request{
+		System: "SYS",
+		Messages: []ai.Message{
+			{Role: "user", Content: "why is my pod pending?"},
+			{Role: "assistant", Content: "Checking the pod.", ToolCalls: res.ToolCalls},
+			{Role: "tool", ToolResult: &ai.ToolResult{ToolCallID: "toolu_1", Name: "kubectl_get", Content: "NAME STATUS\nweb Pending"}},
+			{Role: "tool", ToolResult: &ai.ToolResult{ToolCallID: "toolu_2", Name: "read_file", Content: "denied", IsError: true}},
+		},
+	}
+	streamed.Reset()
+	res2, err := p.Chat(context.Background(), req2, func(s string) error { streamed.WriteString(s); return nil })
+	if err != nil {
+		t.Fatalf("second call: %v", err)
+	}
+	if streamed.String() != "It is waiting for a PVC." || res2.FinishReason != "stop" {
+		t.Errorf("second answer: %q / %q", streamed.String(), res2.FinishReason)
+	}
+	msgs, _ := a.reqs()[1].body["messages"].([]any)
+	if len(msgs) != 3 {
+		t.Fatalf("expected 3 messages (user, assistant, merged tool_result user), got %d: %#v", len(msgs), msgs)
+	}
+	lastUser := msgs[2].(map[string]any)
+	blocks := lastUser["content"].([]any)
+	if len(blocks) != 2 {
+		t.Fatalf("expected 2 merged tool_result blocks, got %#v", blocks)
+	}
+	if blocks[0].(map[string]any)["type"] != "tool_result" || blocks[1].(map[string]any)["is_error"] != true {
+		t.Errorf("unexpected tool_result blocks: %#v", blocks)
 	}
 }

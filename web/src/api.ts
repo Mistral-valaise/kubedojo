@@ -82,8 +82,16 @@ export interface Progress {
  * server, where the settings are flags and environment.
  */
 export interface AssistantStatus { enabled: boolean; configured: boolean; provider: string; model: string; writable: boolean }
-/** `tutor` is `assistant.enabled && assistant.configured`, for clients before 0.5. `assistant` is missing on older servers. */
-export interface Config { version: string; tutor: boolean; user: string; maxTerminals: number; assistant?: AssistantStatus }
+export interface Config { version: string; user: string; maxTerminals: number; hosted?: boolean; isAdmin?: boolean; assistant?: AssistantStatus }
+
+export interface AdminSession {
+  id: string; owner: string; track: string; mode: "practice" | "exam"; status: SessionStatus;
+  createdAt: string; startedAt?: string; idleSeconds: number;
+}
+export interface AdminSessionsResponse { sessions: AdminSession[]; capacity: { used: number; limit: number } }
+export interface AdminRatingComment { stars: number; comment: string; at: string }
+export interface AdminRatingSummary { track: string; questionId: string; average: number; count: number; comments: AdminRatingComment[] }
+export interface AdminRatingsResponse { ratings: AdminRatingSummary[]; total: number }
 
 /** One stored message of the conversation of a question. `partial` marks an answer that was cut short. */
 export interface AssistantMessage { id: number; role: "user" | "assistant"; content: string; at: string; partial: boolean }
@@ -175,4 +183,7 @@ export const api = {
   settings: () => call<Settings>("GET", "/settings"),
   saveSettings: (assistant: SettingsPatch) => call<Settings>("PUT", "/settings", { assistant }),
   testSettings: (assistant: SettingsPatch) => call<SettingsTest>("POST", "/settings/test", { assistant }),
+  adminSessions: () => call<AdminSessionsResponse>("GET", "/admin/sessions"),
+  adminTerminateSession: (id: string) => call<{ status: string }>("DELETE", `/admin/sessions/${encodeURIComponent(id)}`),
+  adminRatings: (track?: string) => call<AdminRatingsResponse>("GET", track ? `/admin/ratings?track=${encodeURIComponent(track)}` : "/admin/ratings"),
 };
