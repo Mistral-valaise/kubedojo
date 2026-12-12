@@ -6,10 +6,15 @@ RUN npm ci --silent
 COPY web/ ./
 RUN npm run build -- --outDir /out --emptyOutDir
 
-FROM golang:1.26-alpine AS build
+FROM golang:1.26.12-alpine3.25@sha256:d8fb4fff81351d1107e8cf6e1e542e556dcb78bb55e70631c65813e4a4e685dd AS build
 WORKDIR /src
+ENV GOTOOLCHAIN=local
 COPY go.mod go.sum ./
-RUN go mod download
+# Do not silently build with a different toolchain than CI and GoReleaser.
+RUN expected="$(awk '$1 == "go" { print "go" $2; exit }' go.mod)" \
+ && actual="$(go env GOVERSION)" \
+ && if [ "$actual" != "$expected" ]; then echo "Go toolchain mismatch: expected $expected, got $actual" >&2; exit 1; fi \
+ && go mod download
 COPY . .
 COPY --from=web /out ./internal/webui/dist
 ARG VERSION=dev

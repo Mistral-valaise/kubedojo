@@ -1,6 +1,6 @@
 module github.com/Mistral-valaise/kubedojo/tools/obslint
 
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/prometheus/prometheus v0.316.0
