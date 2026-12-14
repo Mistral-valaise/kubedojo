@@ -33,3 +33,5 @@ test/e2e/report.txt
 hosted-report.txt
 
 /tools/semantic-release/node_modules/
+
+preview/promo/out/

@@ -1,0 +1,12 @@
+host: kubedojo.home.arpa
+image: ghcr.io/mistral-valaise/kubedojo-academy:1.0.0
+requireDigest: false
+openShift: false
+replicaCount: 1
+resources:
+  requests:
+    cpu: 10m
+    memory: 16Mi
+  limits:
+    cpu: 100m
+    memory: 64Mi

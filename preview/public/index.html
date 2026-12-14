@@ -3,30 +3,175 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
-  <title>Control loops · Kube Dojo</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <title>Kube Dojo Academy · Pareto Kubernetes &amp; Linux Practice</title>
   <link rel="stylesheet" href="style.css">
-  <script defer src="questions.js"></script>
+  <script defer src="academy-data.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
-  <header><strong>⬡ &nbsp; Kube Dojo</strong><span>FIELD NOTES &nbsp; / &nbsp; 01</span></header>
-  <main>
-    <p id="step"></p>
-    <h1 tabindex="-1">Control loops</h1>
-    <p id="stem"></p>
-    <section id="options" aria-label="Choose one answer"></section>
-    <div aria-live="polite">
-      <h2 id="result"></h2>
-      <ol hidden></ol>
-      <p id="explanation"></p>
+  <a class="skip-link" href="#lesson-stage">Skip to lesson</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">⬡</span>
+        <div>
+          <strong>Kube Dojo Academy</strong>
+          <small>30 Pareto lessons · KCNA · KCSA · CKA · CKAD · CKS · Linux/Vim</small>
+        </div>
+      </div>
+      <div class="progress-bar-wrap" aria-label="Local browser progress">
+        <span id="progress-label" data-testid="progress-label">0 / 30 completed</span>
+        <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="30" aria-valuenow="0" id="progress-bar">
+          <div class="progress-fill" id="progress-fill"></div>
+        </div>
+        <button type="button" class="btn-ghost" id="reset-progress" data-testid="reset-progress">Reset</button>
+      </div>
     </div>
-    <button id="next" hidden>Continue →</button>
-    <noscript>Enable JavaScript to try three practice questions.</noscript>
-  </main>
-  <footer>Browser practice only · No live cluster<br>
-    <a href="https://github.com/Mistral-valaise/kubedojo">Run locally</a> ·
-    <a href="https://github.com/Mistral-valaise/kubedojo/issues/new?title=Interest%20in%20guided%20labs">Request guided labs (public issue)</a>
+  </header>
+
+  <section class="hero">
+    <div class="hero-inner">
+      <p class="eyebrow">STATIC BROWSER ACADEMY · ZERO SIGN-IN · ZERO COOKIES</p>
+      <h1>Master the 20% of Kubernetes that solves 80% of production &amp; exam tasks.</h1>
+      <p class="hero-copy">
+        Interactive architecture diagrams, concise field notes, and explained practice quizzes across all five CNCF Kubernetes certifications plus Linux &amp; Vim speed fundamentals. Progress stays strictly in your browser.
+      </p>
+      <div class="hero-actions">
+        <button type="button" class="btn-primary" id="open-scheduling" data-testid="open-scheduling">
+          Start featured lesson: Kubernetes Scheduling →
+        </button>
+        <a class="btn-secondary" href="#hosted-labs">Local CLI labs &amp; roadmap</a>
+      </div>
+    </div>
+  </section>
+
+  <nav class="track-nav" aria-label="Certification tracks">
+    <div class="track-tabs" id="track-tabs" role="tablist"></div>
+  </nav>
+
+  <div class="workspace">
+    <aside class="sidebar" aria-label="Lesson list">
+      <div class="sidebar-head">
+        <h2 id="sidebar-title">All Pareto Lessons</h2>
+        <span class="pill" id="lesson-count-pill">30</span>
+      </div>
+      <ul class="lesson-list" id="lesson-list" data-testid="lesson-list"></ul>
+    </aside>
+
+    <main id="lesson-stage" class="stage" tabindex="-1">
+      <article class="lesson-card" id="lesson-card">
+        <div class="lesson-meta">
+          <span class="badge" id="lesson-track-badge">CKA</span>
+          <span class="badge badge-muted" id="lesson-weight-badge"></span>
+          <span class="badge badge-done" id="lesson-done-badge" hidden>✓ Completed</span>
+        </div>
+        <h2 id="lesson-title" data-testid="lesson-title">Workloads &amp; Scheduling</h2>
+        <p class="lesson-objective" id="lesson-objective"></p>
+
+        <section class="diagram-box" aria-labelledby="diagram-heading">
+          <div class="diagram-head">
+            <div>
+              <p class="eyebrow">INTERACTIVE ARCHITECTURE DIAGRAM</p>
+              <h3 id="diagram-heading"></h3>
+            </div>
+            <div class="diagram-controls" role="group" aria-label="Diagram step controls">
+              <button type="button" class="btn-small" id="diag-prev" data-testid="diag-prev" aria-label="Previous diagram step">← Prev</button>
+              <button type="button" class="btn-small" id="diag-play" data-testid="diag-play">Play</button>
+              <button type="button" class="btn-small" id="diag-next" data-testid="diag-next" aria-label="Next diagram step">Next →</button>
+            </div>
+          </div>
+          <div class="diagram-svg-wrap" id="diagram-svg" data-testid="diagram-svg"></div>
+          <div class="diagram-caption" aria-live="polite">
+            <strong id="diagram-step-label" data-testid="diagram-step-label"></strong>
+            <p id="diagram-step-detail"></p>
+            <p class="kbd-hint">Keyboard: <kbd>←</kbd> / <kbd>→</kbd> step diagram · <kbd>Space</kbd> play/pause · <kbd>1</kbd>–<kbd>4</kbd> answer quiz</p>
+          </div>
+        </section>
+
+        <section class="quiz-box" aria-labelledby="quiz-heading" data-testid="quiz-section">
+          <div class="quiz-head">
+            <div>
+              <p class="eyebrow">CHECK YOUR UNDERSTANDING</p>
+              <h3 id="quiz-heading"></h3>
+            </div>
+            <span class="pill" id="quiz-counter">1 / 1</span>
+          </div>
+          <p class="quiz-stem" id="quiz-stem"></p>
+          <div class="quiz-options" id="quiz-options" data-testid="quiz-options" role="group" aria-label="Answer options"></div>
+          <div class="quiz-feedback" id="quiz-feedback" aria-live="polite" hidden>
+            <strong id="quiz-result" data-testid="quiz-result"></strong>
+            <p id="quiz-explanation" data-testid="quiz-explanation"></p>
+            <div class="quiz-feedback-actions">
+              <button type="button" class="btn-small" id="quiz-next" hidden>Next question →</button>
+              <button type="button" class="btn-primary btn-sm" id="mark-complete" data-testid="mark-complete">Mark lesson completed</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="notes-box" aria-label="Pareto lesson field notes">
+          <p class="eyebrow">PARETO FIELD NOTES (20% THAT SOLVES 80%)</p>
+          <div id="lesson-sections" class="lesson-sections"></div>
+        </section>
+
+        <section class="labs-box" id="local-labs-box" hidden>
+          <p class="eyebrow">HANDS-ON LOCAL CLI LABS (NOT RUN IN BROWSER)</p>
+          <h3>Practice these scenarios on your own machine</h3>
+          <p class="labs-note">
+            Real cluster and terminal tasks run locally via the open-source <code>kubedojo</code> CLI — never inside this static site.
+          </p>
+          <ul class="labs-list" id="local-labs-list"></ul>
+        </section>
+
+        <div class="lesson-pager">
+          <button type="button" class="btn-secondary" id="prev-lesson">← Previous lesson</button>
+          <button type="button" class="btn-secondary" id="next-lesson">Next lesson →</button>
+        </div>
+      </article>
+    </main>
+  </div>
+
+  <section id="hosted-labs" class="hosted-labs" aria-labelledby="hosted-labs-heading">
+    <div class="hosted-labs-inner">
+      <div>
+        <p class="eyebrow">LOCAL CLI TODAY · POSSIBLE HOSTED LABS LATER</p>
+        <h2 id="hosted-labs-heading">Want real terminal &amp; cluster exams?</h2>
+        <p>
+          This Academy serves strictly static HTML, CSS, and JavaScript — no browser terminal, no cluster credentials, and no cookies.
+          For real hands-on CKA, CKAD, CKS, and Linux labs today, install the open-source CLI locally:
+        </p>
+        <pre class="install-cmd"><code>git clone https://github.com/Mistral-valaise/kubedojo.git
+cd kubedojo &amp;&amp; make install
+kubedojo start cka</code></pre>
+        <p class="roadmap-note">
+          Hosted browser labs may be explored in the future depending on community interest — there is no promised launch date.
+          Add a reaction to the public GitHub issue to register interest.
+        </p>
+      </div>
+      <div class="hosted-labs-actions">
+        <a class="btn-primary" id="repo-link" href="https://github.com/Mistral-valaise/kubedojo" target="_blank" rel="noopener noreferrer">
+          Install Kube Dojo CLI on GitHub →
+        </a>
+        <a class="btn-secondary" id="issue-link" href="https://github.com/Mistral-valaise/kubedojo/issues/16" target="_blank" rel="noopener noreferrer">
+          Vote on Hosted Labs (GitHub Issue #16)
+        </a>
+        <a class="btn-secondary" id="brevo-link" hidden target="_blank" rel="noopener noreferrer">
+          Join optional update list (external form)
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <p>
+      Kube Dojo Academy · Static browser practice only · Progress stored locally in <code>localStorage</code> with zero sign-in or personal data ·
+      <a href="https://github.com/Mistral-valaise/kubedojo" target="_blank" rel="noopener noreferrer">MIT Open Source</a>
+    </p>
   </footer>
+
+  <noscript>
+    <div class="noscript-banner">Enable JavaScript to step through diagrams, answer quizzes, and track local progress.</div>
+  </noscript>
 </body>
 </html>

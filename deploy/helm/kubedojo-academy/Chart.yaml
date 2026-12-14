@@ -1,0 +1,5 @@
+apiVersion: v2
+name: kubedojo-academy
+version: 1.0.0
+appVersion: "1.0.0"
+description: Static-only Kube Dojo Academy browser practice (no API, terminal, or cluster access)
