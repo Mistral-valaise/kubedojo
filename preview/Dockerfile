@@ -1,12 +1,17 @@
-# Static-only Kube Dojo Academy image (AC-05): no terminal, no API, no cluster credentials.
-FROM nginxinc/nginx-unprivileged:1.27-alpine
+# Static-only Kube Dojo Academy image (AC-05): FROM scratch, zero OS packages,
+# zero shell, no API, no terminal, and no cluster credentials.
+FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS build
+ARG TARGETOS
+ARG TARGETARCH
+WORKDIR /src
+COPY preview/server.go ./server.go
+COPY preview/public/ ./public/
+RUN CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} \
+    go build -trimpath -ldflags="-s -w" -o /academy ./server.go
 
-USER root
-RUN rm -rf /usr/share/nginx/html/* /etc/nginx/conf.d/default.conf
-COPY preview/nginx.conf /etc/nginx/conf.d/academy.conf
-COPY preview/public/ /usr/share/nginx/html/
-RUN chmod -R a+rX /usr/share/nginx/html /etc/nginx/conf.d/academy.conf
-
-USER 101:101
+FROM scratch
+COPY --from=build /academy /academy
+USER 65532:65532
 EXPOSE 8080
-HEALTHCHECK --interval=30s --timeout=4s CMD ["wget", "-q", "-O", "-", "http://127.0.0.1:8080/healthz"]
+HEALTHCHECK --interval=30s --timeout=4s CMD ["/academy", "-healthcheck"]
+ENTRYPOINT ["/academy"]

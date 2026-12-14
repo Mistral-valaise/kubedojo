@@ -29,4 +29,4 @@ helm lint deploy/helm/kubedojo-academy --strict
 
 ## Security & rollback (`AC-05`)
 
-Serves strictly static assets from `preview/Dockerfile` (non-root `USER 101`, `readOnlyRootFilesystem`, `/api` and `/terminal` return `404`, `egress: []` `NetworkPolicy`, `automountServiceAccountToken: false`). Roll back by restoring the previous pinned digest in GitOps.
+Serves strictly static embedded assets from `preview/Dockerfile` (`FROM scratch`, non-root `USER 65532:65532`, zero OS packages, zero shell, `readOnlyRootFilesystem`, `/api` and `/terminal` return `404`, `egress: []` `NetworkPolicy`, `automountServiceAccountToken: false`). Roll back by restoring the previous pinned digest in GitOps.
