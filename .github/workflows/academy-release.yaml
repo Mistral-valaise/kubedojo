@@ -105,7 +105,7 @@ jobs:
           DIGEST: ${{ steps.build.outputs.digest }}
         run: |
           set -euo pipefail
-          cid="$(docker run -d --rm --read-only --tmpfs /var/cache/nginx:size=16m --tmpfs /tmp:size=8m --cap-drop=ALL --security-opt=no-new-privileges -p 127.0.0.1:18089:8080 "$IMAGE@$DIGEST")"
+          cid="$(docker run -d --rm --read-only --cap-drop=ALL --security-opt=no-new-privileges -p 127.0.0.1:18089:8080 "$IMAGE@$DIGEST")"
           trap 'docker stop "$cid" >/dev/null 2>&1 || true' EXIT
           for _ in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:18089/healthz | grep -qx ok; then break; fi

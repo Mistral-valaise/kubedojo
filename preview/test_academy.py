@@ -53,11 +53,16 @@ class AcademyTest(unittest.TestCase):
         self.assertNotIn("api-key", js.lower())
         self.assertIn("default-src 'none'", html)
 
-    def test_ac05_static_only_nginx_and_hardened_helm_chart(self) -> None:
-        nginx = (ROOT / "nginx.conf").read_text(encoding="utf-8")
-        self.assertIn("location ^~ /api", nginx)
-        self.assertIn("location ^~ /terminal", nginx)
-        self.assertIn("return 404;", nginx)
+    def test_ac05_static_only_scratch_server_and_hardened_helm_chart(self) -> None:
+        dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+        self.assertIn("FROM scratch", dockerfile)
+        self.assertIn("USER 65532:65532", dockerfile)
+
+        server_go = (ROOT / "server.go").read_text(encoding="utf-8")
+        self.assertIn('"/api"', server_go)
+        self.assertIn('"/terminal"', server_go)
+        self.assertIn("http.NotFound(w, r)", server_go)
+        self.assertIn("default-src 'none'", server_go)
 
         chart = REPO / "deploy" / "helm" / "kubedojo-academy"
         lint = subprocess.run(["helm", "lint", str(chart), "--strict"], capture_output=True, text=True)
