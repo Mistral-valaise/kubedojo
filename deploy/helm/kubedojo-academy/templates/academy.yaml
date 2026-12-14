@@ -1,0 +1,122 @@
+{{- if and .Values.requireDigest (not (regexMatch "^ghcr[.]io/mistral-valaise/kubedojo-academy@sha256:[a-f0-9]{64}$" .Values.image)) }}
+{{- fail "Pin the multi-platform kubedojo-academy image by digest" }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kubedojo-academy
+  labels:
+    app: kubedojo-academy
+    app.kubernetes.io/name: kubedojo-academy
+    app.kubernetes.io/component: static-academy
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      app: kubedojo-academy
+  template:
+    metadata:
+      labels:
+        app: kubedojo-academy
+        app.kubernetes.io/name: kubedojo-academy
+        app.kubernetes.io/component: static-academy
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        {{- if not .Values.openShift }}
+        runAsUser: 101
+        runAsGroup: 101
+        {{- end }}
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: academy
+          image: {{ .Values.image | quote }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: cache
+              mountPath: /var/cache/nginx
+            - name: run
+              mountPath: /tmp
+      volumes:
+        - name: cache
+          emptyDir:
+            sizeLimit: 16Mi
+        - name: run
+          emptyDir:
+            sizeLimit: 8Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kubedojo-academy
+  labels:
+    app: kubedojo-academy
+spec:
+  type: ClusterIP
+  selector:
+    app: kubedojo-academy
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: kubedojo-academy
+spec:
+  podSelector:
+    matchLabels:
+      app: kubedojo-academy
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+      ports:
+        - port: 8080
+          protocol: TCP
+  egress: []
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: kubedojo-academy
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: {{ required "Set a host" .Values.host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: kubedojo-academy
+                port:
+                  number: 8080

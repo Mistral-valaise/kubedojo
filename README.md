@@ -339,3 +339,7 @@ KCSA, CKA, CKAD, CKS and Kubestronaut are trademarks of the Linux Foundation.
 ## License
 
 [Apache-2.0](LICENSE)
+
+## Static practice preview
+
+[Try three KCNA and KCSA questions](preview/README.md) with visual feedback in a browser. No cluster required.
