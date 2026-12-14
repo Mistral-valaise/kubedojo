@@ -35,3 +35,5 @@ hosted-report.txt
 /tools/semantic-release/node_modules/
 
 preview/promo/out/
+__pycache__/
+*.pyc
