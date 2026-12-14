@@ -115,9 +115,14 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18089/api)" = "404"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18089/terminal)" = "404"
       - name: Scan digest with Trivy
-        uses: aquasecurity/trivy-action@b6643a29fcbd7f34b66973f17f4b82b855024086 # 0.33.1
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ github.token }}
         with:
+          scan-type: image
           image-ref: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
+          scanners: vuln
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: "1"
