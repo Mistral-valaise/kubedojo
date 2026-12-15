@@ -1,16 +1,19 @@
 WEBVTT
 
-00:00.200 --> 00:06.000
-KubeDojo and Academy: master Linux and Kubernetes by doing, with 212 verified hands-on tasks and 30 interactive Pareto lessons.
+00:00.200 --> 00:08.600
+Introducing Kube Dojo Academy: 30 interactive Pareto lessons running right in your browser.
 
-00:06.200 --> 00:16.000
-Practice across KCNA, CKAD, CKA, KCSA, CKS, and Linux on real disposable kind clusters with automated grading, exam reports, and a read-only AI assistant.
+00:08.700 --> 00:18.000
+Step live through the 6-step Kubernetes Pod Scheduling diagram and explained quizzes with zero login.
 
-00:16.200 --> 00:29.000
-Explore the new Kube Dojo Academy: 30 focused lessons featuring an interactive 6-step Kubernetes Pod Scheduling visual, explained quizzes, and zero login or tracking.
+00:18.200 --> 00:24.200
+Ready for the terminal? KubeDojo CLI provisions real disposable kind clusters with 212 verified tasks.
 
-00:29.200 --> 00:39.000
-Two clean security boundaries: a zero-CVE FROM scratch Go static server for the public Academy, and a local CLI plus mTLS Helm chart for real cluster labs.
+00:24.300 --> 00:30.000
+Timed Kubestronaut exam score reports and a read-only AI diagnostic assistant.
 
-00:39.200 --> 00:44.800
+00:30.200 --> 00:41.000
+Two clean security boundaries: a zero-CVE FROM scratch Go static Academy plus a single Go CLI and mTLS Helm chart for real cluster labs.
+
+00:41.200 --> 00:47.800
 KubeDojo and Academy — Apache 2.0 licensed at github.com/Mistral-valaise/kubedojo.

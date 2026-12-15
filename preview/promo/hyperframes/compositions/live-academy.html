@@ -1,0 +1,42 @@
+<template>
+  <style>
+    #root {
+      position: absolute; inset: 0; overflow: hidden;
+      background: #090e1a; font-family: 'Inter', sans-serif; color: #f8fafc;
+    }
+    #cam { position: absolute; inset: 0; transform-origin: center center; }
+    video { width: 1920px; height: 1080px; object-fit: cover; display: block; }
+    .crumb {
+      position: absolute; top: 38px; left: 50%; transform: translateX(-50%); z-index: 10;
+      display: flex; align-items: center; gap: 10px; padding: 10px 22px;
+      border-radius: 12px; background: rgba(9, 14, 26, 0.9); border: 1px solid #334155;
+      font-size: 28px; font-weight: 600; color: #94a3b8;
+    }
+    .crumb .on { padding: 4px 14px; border-radius: 8px; background: #ffffff; color: #0f172a; font-weight: 800; }
+    .cap {
+      position: absolute; left: 76px; bottom: 64px; z-index: 10;
+      background: #ffffff; color: #0f172a; border-radius: 12px;
+      padding: 18px 30px; font-size: 36px; font-weight: 800; letter-spacing: -0.02em;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+    .cap span { color: #2563eb; }
+  </style>
+  <div id="root" data-composition-id="academy" data-width="1920" data-height="1080">
+    <div id="cam" data-layout-allow-overflow>
+      <video id="vid-acad" class="clip" src="assets/academy-live.mp4" data-start="0" data-duration="18.2" data-playback-rate="0.93" data-track-index="1" muted playsinline></video>
+    </div>
+    <div class="crumb"><span class="on">Academy</span> › <span>CLI Labs</span> › <span>Architecture</span> › <span>Start</span></div>
+    <div class="cap" id="kc1">New · Kube Dojo Academy. <span>30 Pareto lessons in your browser.</span></div>
+    <div class="cap" id="kc2" style="opacity:0">Step through real visual diagrams &amp; <span>explained quizzes. Zero login.</span></div>
+  </div>
+  <script>
+    (() => {
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo('#cam', { scale: 1.03 }, { scale: 1.0, duration: 17.5, ease: 'none' }, 0);
+      tl.to('#kc1', { opacity: 0, duration: 0.25 }, 8.6);
+      tl.fromTo('#kc2', { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.45, ease: 'expo.out' }, 8.9);
+      tl.to('#root', { opacity: 0, duration: 0.3, ease: 'power2.in' }, 17.85);
+      window.__timelines['academy'] = tl;
+    })();
+  </script>
+</template>

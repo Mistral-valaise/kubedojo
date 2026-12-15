@@ -1,90 +1,59 @@
 <template>
   <style>
     #root {
-      position: absolute;
-      inset: 0;
-      overflow: hidden;
-      background: #070d19;
-      color: #f8fafc;
-      font-family: 'Inter', sans-serif;
+      position: absolute; inset: 0; overflow: hidden;
+      background-color: #090e1a;
+      background-image: radial-gradient(rgba(148, 163, 184, 0.16) 1.5px, transparent 1.5px);
+      background-size: 28px 28px;
+      font-family: 'Inter', sans-serif; color: #f8fafc;
     }
-    .bg {
-      position: absolute;
-      inset: 0;
-      background: url('assets/hero-banner.jpg') center/cover no-repeat;
-      opacity: 0.32;
-      filter: blur(4px);
+    .wrap {
+      position: absolute; left: 120px; right: 120px; top: 160px; bottom: 150px;
+      display: flex; flex-direction: column; justify-content: center; gap: 36px;
     }
-    .scrim {
-      position: absolute;
-      inset: 0;
-      background: radial-gradient(circle at center, rgba(7, 13, 25, 0.55), rgba(7, 13, 25, 0.92));
+    .brand {
+      font-family: 'JetBrains Mono', monospace; font-size: 32px; font-weight: 800;
+      color: #3ddc97; letter-spacing: 0.08em; text-transform: uppercase;
     }
-    .center {
-      position: absolute;
-      inset: 0;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      text-align: center;
-      padding: 80px;
+    h1 { font-size: 88px; font-weight: 800; line-height: 1.08; letter-spacing: -0.03em; max-width: 1460px; }
+    .hl {
+      display: inline-block; padding: 2px 22px 10px; border-radius: 12px;
+      background: #3b82f6; color: #ffffff;
     }
-    .badge {
-      padding: 12px 26px;
-      border-radius: 999px;
-      background: rgba(61, 220, 151, 0.16);
-      border: 1px solid rgba(61, 220, 151, 0.5);
-      color: #6ee7b7;
-      font-size: 28px;
-      font-weight: 700;
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-      margin-bottom: 28px;
+    .bottom {
+      margin-top: 24px; display: flex; align-items: center; justify-content: space-between; gap: 40px;
     }
-    h2 {
-      font-size: 104px;
-      font-weight: 800;
-      letter-spacing: -0.03em;
+    .cmd-col { display: flex; flex-direction: column; gap: 18px; }
+    .cmd {
+      padding: 20px 30px; border-radius: 14px; background: #0d1424;
+      border: 1.5px solid #3ddc97; font-family: 'JetBrains Mono', monospace;
+      font-size: 30px; color: #6ee7b7; font-weight: 700;
     }
-    .sub {
-      margin-top: 20px;
-      font-size: 36px;
-      color: #cbd5e1;
+    .url { font-size: 30px; color: #cbd5e1; font-weight: 600; }
+    .qr-box {
+      padding: 16px; border-radius: 18px; background: #ffffff;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
     }
-    .url {
-      margin-top: 42px;
-      padding: 20px 40px;
-      border-radius: 16px;
-      background: rgba(15, 23, 42, 0.92);
-      border: 1px solid rgba(56, 189, 248, 0.55);
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 32px;
-      color: #7dd3fc;
-      font-weight: 700;
-    }
-    .meta {
-      margin-top: 26px;
-      font-size: 28px;
-      color: #cbd5e1;
-    }
+    .qr-box img { width: 200px; height: 200px; display: block; }
   </style>
   <div id="root" data-composition-id="endcard" data-width="1920" data-height="1080">
-    <div class="bg"></div>
-    <div class="scrim"></div>
-    <div class="center">
-      <div class="badge" id="ke-b">Apache-2.0 · CLI + Academy v1.0.0</div>
-      <h2 id="ke-t">KUBEDOJO &amp; ACADEMY</h2>
-      <p class="sub" id="ke-s">Get good at Linux and Kubernetes by doing.</p>
-      <div class="url" id="ke-u">github.com/Mistral-valaise/kubedojo</div>
-      <div class="meta" id="ke-m">mistraln.de · 212 Tasks · 30 Interactive Lessons · Helm &amp; Go</div>
+    <div class="wrap">
+      <div class="brand" id="kb">kubedojo &amp; academy · Apache-2.0</div>
+      <h1 id="kt">Get good at Linux &amp; Kubernetes,<br/><span class="hl">in browser &amp; real clusters.</span></h1>
+      <div class="bottom">
+        <div class="cmd-col" id="kc">
+          <div class="cmd">$ ./kubedojo up</div>
+          <div class="url">github.com/Mistral-valaise/kubedojo · mistraln.de</div>
+        </div>
+        <div class="qr-box" id="kq"><img src="assets/qr.svg" alt="GitHub QR" /></div>
+      </div>
     </div>
   </div>
   <script>
     (() => {
       const tl = gsap.timeline({ paused: true });
       tl.fromTo('#root', { opacity: 0 }, { opacity: 1, duration: 0.4 }, 0);
-      tl.fromTo(['#ke-b', '#ke-t', '#ke-s', '#ke-u', '#ke-m'], { opacity: 0, y: 22 }, { opacity: 1, y: 0, duration: 0.45, stagger: 0.16, ease: 'power3.out' }, 0.2);
+      tl.fromTo(['#kb', '#kt', '#kc', '#kq'], { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.45, stagger: 0.18, ease: 'expo.out' }, 0.2);
       window.__timelines['endcard'] = tl;
     })();
   </script>

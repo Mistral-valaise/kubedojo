@@ -34,17 +34,17 @@ Source: <https://commons.wikimedia.org/wiki/File:Raspberrymusic_-_Lofi_Hip_Hop_U
 Both videos are longer than the track. Its sections are played in another order and its eight-bar
 loop more than once, joined on bar lines, and the volume is lowered.
 
-## `kubedojo-academy-promo.mp4`: 45-second marketing & architecture trailer
+## `kubedojo-academy-promo.mp4`: 48-second live Academy & CLI trailer
 
-A compact 45-second overview covering both the hands-on `kind` cluster CLI (212 verified tasks) and
-the new 30-lesson **Kube Dojo Academy** (`academy-v1.0.0`, interactive 6-step Kubernetes Pod
-Scheduling visual, zero-CVE `FROM scratch` Go static server).
+A compact 48-second showcase pairing a live browser recording of the new 30-lesson **Kube Dojo
+Academy** (`academy-v1.0.0`, interactive 6-step Kubernetes Pod Scheduling SVG & explained quiz) with
+the real `kind` cluster CLI (212 verified tasks) and a two-boundary security architecture blueprint.
 
 - Rendered reproducibly via [HyperFrames](https://hyperframes.heygen.com) (Apache-2.0) from
   `preview/promo/hyperframes/`.
-- Music: 100% original procedural electronic soundtrack generated deterministically by
-  `preview/promo/hyperframes/generate-audio.mjs` (zero third-party samples, Apache-2.0 with this
-  repository).
+- Music: **"Lofi Hip Hop Upbeat"** by raspberrymusic, licensed under
+  [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/) (same source as
+  above, trimmed to 48 s and normalized to −16 LUFS).
 - Captions: `docs/media/kubedojo-academy-promo.vtt`.
 
 ## Sound effects

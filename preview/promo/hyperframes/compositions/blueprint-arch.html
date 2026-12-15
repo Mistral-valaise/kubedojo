@@ -1,0 +1,93 @@
+<template>
+  <style>
+    #root {
+      position: absolute; inset: 0; overflow: hidden;
+      background-color: #090e1a;
+      background-image: radial-gradient(rgba(148, 163, 184, 0.16) 1.5px, transparent 1.5px);
+      background-size: 28px 28px;
+      font-family: 'Inter', sans-serif; color: #f8fafc;
+    }
+    .topbar {
+      position: absolute; left: 72px; right: 72px; top: 42px;
+      display: flex; justify-content: space-between; align-items: center; z-index: 10;
+    }
+    .pill {
+      padding: 10px 22px; border-radius: 10px; background: #60a5fa; color: #090e1a;
+      font-family: 'JetBrains Mono', monospace; font-size: 28px; font-weight: 800;
+    }
+    .crumb {
+      display: flex; align-items: center; gap: 10px; padding: 10px 22px;
+      border-radius: 12px; background: rgba(15, 23, 42, 0.92); border: 1px solid #26334d;
+      font-size: 28px; font-weight: 600; color: #64748b;
+    }
+    .crumb .on { padding: 4px 14px; border-radius: 8px; background: #ffffff; color: #0f172a; font-weight: 800; }
+    svg.arrows { position: absolute; inset: 0; width: 1920px; height: 1080px; pointer-events: none; }
+    .box {
+      position: absolute; border-radius: 20px; padding: 30px 32px;
+      background: #0f172a; border: 2px solid #2b3a55;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+    }
+    .box.green { border-color: #3ddc97; background: linear-gradient(180deg, rgba(61, 220, 151, 0.12), #0f172a 75%); }
+    .box.blue { border-color: #60a5fa; background: linear-gradient(180deg, rgba(96, 165, 250, 0.12), #0f172a 75%); }
+    .box h3 { font-size: 36px; font-weight: 800; margin-bottom: 8px; }
+    .tech { font-family: 'JetBrains Mono', monospace; font-size: 28px; color: #3ddc97; margin-bottom: 16px; }
+    .box.blue .tech { color: #7dd3fc; }
+    .spec {
+      font-family: 'JetBrains Mono', monospace; font-size: 28px; line-height: 1.55;
+      color: #cbd5e1; background: #0a101d; border-radius: 12px; padding: 20px 22px;
+      border: 1px solid #1e293b;
+    }
+    .cap {
+      position: absolute; left: 72px; bottom: 56px; z-index: 10;
+      background: #ffffff; color: #0f172a; border-radius: 12px;
+      padding: 18px 28px; font-size: 34px; font-weight: 800; letter-spacing: -0.02em;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+    .cap span { color: #2563eb; }
+  </style>
+  <div id="root" data-composition-id="arch" data-width="1920" data-height="1080">
+    <div class="topbar">
+      <div class="pill">Two Clean Security Boundaries</div>
+      <div class="crumb"><span>Academy</span> › <span>CLI Labs</span> › <span class="on">Architecture</span> › <span>Start</span></div>
+    </div>
+
+    <div class="box green" id="ka1" style="left:72px; top:190px; width:860px; height:620px;">
+      <h3>Kube Dojo Academy</h3>
+      <div class="tech">[Public Web · academy-v1.0.0]</div>
+      <div class="spec">
+        base image:  FROM scratch (Go static)<br/>
+        OS CVEs:     0 HIGH · 0 CRITICAL<br/>
+        egress:      [] (NetworkPolicy blocked)<br/>
+        /api, /term: 404 (strictly static)<br/>
+        releases:    isolated academy-v* tags
+      </div>
+    </div>
+
+    <div class="box blue" id="ka2" style="right:72px; top:190px; width:860px; height:620px;">
+      <h3>KubeDojo Practice CLI</h3>
+      <div class="tech">[Local Binary · Team Helm mTLS]</div>
+      <div class="spec">
+        runtime:     one Go binary + kind<br/>
+        tracks:      212 verified tasks (6 tracks)<br/>
+        assistant:   read-only allowlisted tools<br/>
+        hosted mode: mTLS sandboxes + Admin role<br/>
+        telemetry:   OpenTelemetry GenAI traces
+      </div>
+    </div>
+
+    <div class="cap" id="kac1"><span>Academy</span> ships zero-CVE static lessons; <span>CLI</span> runs real local &amp; mTLS clusters.</div>
+  </div>
+  <script>
+    (() => {
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo('#root', { opacity: 0 }, { opacity: 1, duration: 0.35 }, 0);
+      tl.fromTo('#ka1', { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: 0.55, ease: 'expo.out' }, 0.3);
+      tl.fromTo('#ka2', { opacity: 0, x: 30 }, { opacity: 1, x: 0, duration: 0.55, ease: 'expo.out' }, 1.6);
+      tl.fromTo('#kac1', { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.45, ease: 'expo.out' }, 2.4);
+      tl.to('#ka2', { opacity: 0.38, duration: 0.45 }, 5.2);
+      tl.to('#ka2', { opacity: 1, duration: 0.45 }, 7.6);
+      tl.to('#root', { opacity: 0, duration: 0.35, ease: 'power2.in' }, 10.8);
+      window.__timelines['arch'] = tl;
+    })();
+  </script>
+</template>

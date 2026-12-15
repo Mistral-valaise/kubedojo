@@ -21,7 +21,7 @@ your skills sharp, or to prepare for the five exams on the road to Kubestronaut 
 
 ![Solving a question in kubedojo: task on the left, terminal on the right, per-check feedback](docs/images/practice.gif)
 
-[Watch the 45s trailer (CLI + Academy)](docs/media/kubedojo-academy-promo.mp4) (0:45) · [Watch the full tour](docs/media/kubedojo-promo.mp4) (2:30) · [Watch how it is built](docs/media/kubedojo-architecture.mp4) (2:52)
+[Watch the 48s trailer (Live Academy + CLI)](docs/media/kubedojo-academy-promo.mp4) (0:48) · [Watch the full tour](docs/media/kubedojo-promo.mp4) (2:30) · [Watch how it is built](docs/media/kubedojo-architecture.mp4) (2:52)
 
 All three are MP4 files with sound ([captions](docs/media/kubedojo-academy-promo.vtt), [credits](docs/media/CREDITS.md)).
 
