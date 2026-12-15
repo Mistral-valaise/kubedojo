@@ -34,6 +34,19 @@ Source: <https://commons.wikimedia.org/wiki/File:Raspberrymusic_-_Lofi_Hip_Hop_U
 Both videos are longer than the track. Its sections are played in another order and its eight-bar
 loop more than once, joined on bar lines, and the volume is lowered.
 
+## `kubedojo-academy-promo.mp4`: 45-second marketing & architecture trailer
+
+A compact 45-second overview covering both the hands-on `kind` cluster CLI (212 verified tasks) and
+the new 30-lesson **Kube Dojo Academy** (`academy-v1.0.0`, interactive 6-step Kubernetes Pod
+Scheduling visual, zero-CVE `FROM scratch` Go static server).
+
+- Rendered reproducibly via [HyperFrames](https://hyperframes.heygen.com) (Apache-2.0) from
+  `preview/promo/hyperframes/`.
+- Music: 100% original procedural electronic soundtrack generated deterministically by
+  `preview/promo/hyperframes/generate-audio.mjs` (zero third-party samples, Apache-2.0 with this
+  repository).
+- Captions: `docs/media/kubedojo-academy-promo.vtt`.
+
 ## Sound effects
 
 Typing, key press, click, whoosh, pop and the bass impact come from the sound library bundled with

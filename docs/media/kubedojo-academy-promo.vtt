@@ -1,0 +1,16 @@
+WEBVTT
+
+00:00.200 --> 00:06.000
+KubeDojo and Academy: master Linux and Kubernetes by doing, with 212 verified hands-on tasks and 30 interactive Pareto lessons.
+
+00:06.200 --> 00:16.000
+Practice across KCNA, CKAD, CKA, KCSA, CKS, and Linux on real disposable kind clusters with automated grading, exam reports, and a read-only AI assistant.
+
+00:16.200 --> 00:29.000
+Explore the new Kube Dojo Academy: 30 focused lessons featuring an interactive 6-step Kubernetes Pod Scheduling visual, explained quizzes, and zero login or tracking.
+
+00:29.200 --> 00:39.000
+Two clean security boundaries: a zero-CVE FROM scratch Go static server for the public Academy, and a local CLI plus mTLS Helm chart for real cluster labs.
+
+00:39.200 --> 00:44.800
+KubeDojo and Academy — Apache 2.0 licensed at github.com/Mistral-valaise/kubedojo.

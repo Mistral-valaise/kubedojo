@@ -1,0 +1,193 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 25% 25%, rgba(61, 220, 151, 0.24), transparent 48%),
+        radial-gradient(circle at 80% 80%, rgba(56, 189, 248, 0.24), transparent 48%),
+        #070d19;
+      color: #f8fafc;
+      font-family: 'Inter', sans-serif;
+    }
+    .top {
+      position: absolute;
+      left: 84px;
+      right: 84px;
+      top: 56px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+    }
+    .kicker {
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: #67e8f9;
+      margin-bottom: 10px;
+    }
+    h2 {
+      font-size: 62px;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+    }
+    .badge {
+      padding: 12px 24px;
+      border-radius: 999px;
+      background: rgba(61, 220, 151, 0.16);
+      border: 1px solid rgba(61, 220, 151, 0.5);
+      color: #6ee7b7;
+      font-size: 28px;
+      font-weight: 700;
+    }
+    .canvas {
+      position: absolute;
+      left: 84px;
+      right: 84px;
+      top: 230px;
+      height: 500px;
+      border-radius: 26px;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      padding: 36px 42px;
+      box-shadow: 0 32px 80px rgba(0, 0, 0, 0.55);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .diag-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .diag-title {
+      font-size: 34px;
+      font-weight: 800;
+    }
+    .diag-sub {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 28px;
+      color: #67e8f9;
+    }
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 18px;
+      height: 290px;
+    }
+    .step {
+      padding: 22px 18px;
+      border-radius: 18px;
+      background: rgba(30, 41, 59, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .step.active {
+      border-color: #3ddc97;
+      background: linear-gradient(180deg, rgba(61, 220, 151, 0.2), rgba(30, 41, 59, 0.95));
+    }
+    .s-num {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 28px;
+      font-weight: 800;
+      color: #3ddc97;
+    }
+    .s-name {
+      font-size: 28px;
+      font-weight: 800;
+      line-height: 1.2;
+    }
+    .s-desc {
+      font-size: 28px;
+      color: #cbd5e1;
+      line-height: 1.25;
+    }
+    .cards {
+      position: absolute;
+      left: 84px;
+      right: 84px;
+      bottom: 74px;
+      height: 220px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 26px;
+    }
+    .c-box {
+      padding: 28px 30px;
+      border-radius: 20px;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 10px;
+    }
+    .c-box strong {
+      font-size: 32px;
+      color: #3ddc97;
+    }
+    .c-box span {
+      font-size: 28px;
+      color: #cbd5e1;
+      line-height: 1.32;
+    }
+  </style>
+  <div id="root" data-composition-id="academy" data-width="1920" data-height="1080">
+    <div class="top">
+      <div>
+        <div class="kicker" id="ac-k">02 · New · Kube Dojo Academy</div>
+        <h2 id="ac-h">30 Pareto lessons. Zero login.</h2>
+      </div>
+      <div class="badge" id="ac-b">academy-v1.0.0</div>
+    </div>
+    <div class="canvas" id="ac-diag">
+      <div class="diag-head">
+        <span class="diag-title">Featured Interactive 6-Step Visual: Kubernetes Pod Scheduling</span>
+        <span class="diag-sub">Keyboard ← / → · Space · 1–4</span>
+      </div>
+      <div class="steps">
+        <div class="step" id="st1"><div class="s-num">01</div><div class="s-name">API Server</div><div class="s-desc">AuthN &amp; admit</div></div>
+        <div class="step" id="st2"><div class="s-num">02</div><div class="s-name">etcd Store</div><div class="s-desc">Pod pending</div></div>
+        <div class="step active" id="st3"><div class="s-num">03</div><div class="s-name">Scheduler</div><div class="s-desc">Filter &amp; score</div></div>
+        <div class="step" id="st4"><div class="s-num">04</div><div class="s-name">Node Bind</div><div class="s-desc">Spec updated</div></div>
+        <div class="step" id="st5"><div class="s-num">05</div><div class="s-name">Kubelet</div><div class="s-desc">Pull &amp; start</div></div>
+        <div class="step" id="st6"><div class="s-num">06</div><div class="s-name">Ready Pod</div><div class="s-desc">Probes pass</div></div>
+      </div>
+    </div>
+    <div class="cards">
+      <div class="c-box" id="ab1">
+        <strong>6 Complete Tracks</strong>
+        <span>KCNA · KCSA · CKA · CKAD · CKS · Linux</span>
+      </div>
+      <div class="c-box" id="ab2">
+        <strong>Explained Quizzes</strong>
+        <span>Instant feedback on every answer choice</span>
+      </div>
+      <div class="c-box" id="ab3">
+        <strong>100% Privacy-First</strong>
+        <span>Local browser progress, zero cookies or PII</span>
+      </div>
+    </div>
+  </div>
+  <script>
+    (() => {
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo('#root', { opacity: 0 }, { opacity: 1, duration: 0.35 }, 0);
+      tl.fromTo(['#ac-k', '#ac-h', '#ac-b'], { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.5, stagger: 0.14 }, 0.15);
+      tl.fromTo('#ac-diag', { opacity: 0, y: 28 }, { opacity: 1, y: 0, duration: 0.6, ease: 'power3.out' }, 0.6);
+      ['#st1', '#st2', '#st3', '#st4', '#st5', '#st6'].forEach((id, i) => {
+        tl.fromTo(id, { opacity: 0, y: 26, scale: 0.94 }, { opacity: 1, y: 0, scale: 1, duration: 0.45, ease: 'back.out(1.3)' }, 1.4 + i * 0.85);
+      });
+      ['#ab1', '#ab2', '#ab3'].forEach((id, i) => {
+        tl.fromTo(id, { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.5, ease: 'power3.out' }, 7.0 + i * 0.7);
+      });
+      tl.to('#st3', { y: -10, duration: 1.6, ease: 'sine.inOut', yoyo: true, repeat: 1 }, 9.5);
+      tl.to('#root', { opacity: 0, duration: 0.35, ease: 'power2.in' }, 12.85);
+      window.__timelines['academy'] = tl;
+    })();
+  </script>
+</template>

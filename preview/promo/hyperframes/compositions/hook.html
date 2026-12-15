@@ -1,0 +1,119 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 20% 25%, rgba(50, 108, 229, 0.28), transparent 46%),
+        radial-gradient(circle at 82% 72%, rgba(61, 220, 151, 0.22), transparent 46%),
+        #070d19;
+      color: #f8fafc;
+      font-family: 'Inter', sans-serif;
+    }
+    .grid {
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(148, 163, 184, 0.06) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(148, 163, 184, 0.06) 1px, transparent 1px);
+      background-size: 64px 64px;
+    }
+    .wrap {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 80px 110px;
+      text-align: center;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 28px;
+      border-radius: 999px;
+      border: 1px solid rgba(6, 182, 212, 0.5);
+      background: rgba(6, 182, 212, 0.14);
+      color: #67e8f9;
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      margin-bottom: 32px;
+    }
+    .dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 999px;
+      background: #3ddc97;
+      box-shadow: 0 0 16px #3ddc97;
+    }
+    h1 {
+      font-size: 108px;
+      font-weight: 800;
+      line-height: 1.04;
+      letter-spacing: -0.03em;
+      max-width: 1560px;
+    }
+    .accent {
+      background: linear-gradient(90deg, #3ddc97, #38bdf8);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .sub {
+      margin-top: 28px;
+      font-size: 36px;
+      color: #cbd5e1;
+      max-width: 1260px;
+      line-height: 1.38;
+    }
+    .tracks {
+      margin-top: 48px;
+      display: flex;
+      gap: 18px;
+    }
+    .trk {
+      padding: 14px 26px;
+      border-radius: 14px;
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 28px;
+      font-weight: 700;
+      color: #e0f2fe;
+    }
+  </style>
+  <div id="root" data-composition-id="hook" data-width="1920" data-height="1080">
+    <div class="grid"></div>
+    <div class="wrap">
+      <div class="pill" id="kh-p"><span class="dot"></span>Apache-2.0 · Kubernetes &amp; Linux</div>
+      <h1 id="kh-t">Learn Kubernetes by doing.<br /><span class="accent">Real clusters &amp; visual labs.</span></h1>
+      <p class="sub" id="kh-s">
+        KubeDojo &amp; Academy — 212 verified hands-on tasks plus 30 interactive Pareto lessons.
+      </p>
+      <div class="tracks">
+        <div class="trk" id="t1">KCNA</div>
+        <div class="trk" id="t2">CKAD</div>
+        <div class="trk" id="t3">CKA</div>
+        <div class="trk" id="t4">KCSA</div>
+        <div class="trk" id="t5">CKS</div>
+        <div class="trk" id="t6">Linux/Vim</div>
+      </div>
+    </div>
+  </div>
+  <script>
+    (() => {
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo('#kh-t', { scale: 0.97 }, { scale: 1.01, duration: 5.4, ease: 'power1.out' }, 0);
+      tl.fromTo('#kh-s', { opacity: 0.78, y: 12 }, { opacity: 1, y: 0, duration: 0.6, ease: 'power3.out' }, 0.3);
+      ['#t1', '#t2', '#t3', '#t4', '#t5', '#t6'].forEach((id, i) => {
+        tl.fromTo(id, { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.4, ease: 'back.out(1.4)' }, 0.9 + i * 0.22);
+      });
+      tl.to('#root', { opacity: 0, duration: 0.35, ease: 'power2.in' }, 5.85);
+      window.__timelines['hook'] = tl;
+    })();
+  </script>
+</template>
