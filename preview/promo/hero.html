@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>KubeDojo</title>
+    <style>
+      @font-face {
+        font-family: Display;
+        src: url("assets/fonts/display.woff2");
+        font-weight: 200 800;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        overflow: hidden;
+        font-family: Display, sans-serif;
+        font-weight: 600;
+        background: #091222;
+        color: #f3f8ff;
+      }
+      #main,
+      section,
+      main {
+        width: 1920px;
+        height: 1080px;
+        position: absolute;
+        inset: 0;
+        overflow: hidden;
+      }
+      section,
+      main {
+        background: #091222;
+      }
+      div,
+      img,
+      svg {
+        position: absolute;
+      }
+      img {
+        object-fit: contain;
+      }
+      .line {
+        white-space: nowrap;
+        letter-spacing: -0.048em;
+        line-height: 1.04;
+        font-weight: 700;
+      }
+      .kicker {
+        font-size: 30px;
+        text-transform: uppercase;
+        letter-spacing: 0.13em;
+        font-weight: 700;
+      }
+      svg text {
+        font-family: Display, sans-serif;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <svg viewBox="0 0 1920 1080" width="1920" height="1080" fill="none">
+        <circle
+          cx="1530"
+          cy="550"
+          r="354"
+          stroke="#68d4ff"
+          stroke-opacity=".14"
+          stroke-width="2"
+        />
+        <circle
+          cx="1530"
+          cy="550"
+          r="407"
+          stroke="#68d4ff"
+          stroke-opacity=".14"
+          stroke-width="2"
+        />
+        <circle
+          cx="1530"
+          cy="550"
+          r="493"
+          stroke="#68d4ff"
+          stroke-opacity=".14"
+          stroke-width="2"
+        />
+        <circle
+          cx="1530"
+          cy="550"
+          r="633"
+          stroke="#68d4ff"
+          stroke-opacity=".14"
+          stroke-width="2"
+        />
+        <circle cx="1834" cy="279" r="11" fill="#68d4ff" />
+        <circle cx="1180" cy="897" r="8" fill="#76edbd" />
+      </svg>
+      <div
+        class="kicker"
+        style="left: 145px; top: 137px; font-size: 35px; color: #68d4ff"
+      >
+        Academy + hands-on labs
+      </div>
+      <div
+        class="line"
+        style="left: 131px; top: 215px; font-size: 177px; color: #f3f8ff"
+      >
+        KubeDojo
+      </div>
+      <div
+        class="line"
+        style="left: 145px; top: 444px; font-size: 67px; color: #f3f8ff"
+      >
+        Learn it. Run it. Prove it.
+      </div>
+      <img
+        class="shot"
+        src="out/step3.png"
+        alt="step3"
+        style="left: 136px; top: 604px; width: 1192px; height: 432px"
+      /><img
+        class="shot"
+        src="out/checks.png"
+        alt="checks"
+        style="
+          left: 1073px;
+          top: 98px;
+          width: 698px;
+          height: 465px;
+          border-radius: 30px;
+        "
+      /><svg viewBox="0 0 1920 1080" width="1920" height="1080" fill="none">
+        <g transform="translate(1563 777) scale(1.12)">
+          <g class="slab">
+            <path
+              d="M-182 0v33L0 130l182-97V0"
+              fill="#17344a"
+              stroke="#76edbd"
+              stroke-width="3"
+            />
+            <path
+              d="M0 -96L182 0 0 96 -182 0Z"
+              fill="#102337"
+              stroke="#76edbd"
+              stroke-width="4"
+            />
+            <path d="M0 98v32" stroke="#76edbd" stroke-width="3" />
+            <text
+              y="12"
+              font-size="46"
+              font-weight="700"
+              fill="#76edbd"
+              text-anchor="middle"
+            >
+              ✓
+            </text>
+            <text
+              y="193"
+              font-size="37"
+              fill="#f3f8ff"
+              text-anchor="middle"
+            ></text>
+          </g>
+        </g>
+      </svg>
+    </main>
+  </body>
+</html>

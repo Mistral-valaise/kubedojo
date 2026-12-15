@@ -1,0 +1,52 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:04.000
+[Pulsing arpeggio]
+Where will this Kubernetes Pod run?
+
+00:00:04.000 --> 00:00:08.000
+Explore scheduling in Kube Dojo Academy.
+
+00:00:08.000 --> 00:00:11.000
+Follow a Pod from its manifest
+to validation and storage.
+
+00:00:11.000 --> 00:00:13.500
+The scheduler filters eligible nodes
+and ranks the remaining choices.
+
+00:00:13.500 --> 00:00:16.000
+The Pod is bound to a node and starts.
+
+00:00:16.000 --> 00:00:19.000
+Try a question about tolerations.
+
+00:00:19.000 --> 00:00:22.500
+See why the answer is correct.
+
+00:00:22.500 --> 00:00:26.000
+Explore 30 lessons without signing in.
+Progress stays in your browser.
+
+00:00:26.000 --> 00:00:28.500
+Ready for a hands-on lab?
+
+00:00:28.500 --> 00:00:32.000
+Fix the image name in a real local cluster.
+
+00:00:32.000 --> 00:00:34.500
+The Pods start running.
+
+00:00:34.500 --> 00:00:38.000
+After the service fix, all five checks pass.
+
+00:00:38.000 --> 00:00:42.000
+For 212 verified questions, start Docker
+and run kubedojo up.
+
+00:00:42.000 --> 00:00:46.500
+The Academy serves static files.
+The local CLI runs labs with kind.
+
+00:00:46.500 --> 00:00:50.000
+KubeDojo. Learn it. Run it. Prove it.

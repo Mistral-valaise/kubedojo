@@ -1,0 +1,879 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>KubeDojo</title>
+    <style>
+      @font-face {
+        font-family: Display;
+        src: url("assets/fonts/display.woff2");
+        font-weight: 200 800;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        overflow: hidden;
+        font-family: Display, sans-serif;
+        font-weight: 600;
+        background: #091222;
+        color: #f3f8ff;
+      }
+      #main,
+      section,
+      main {
+        width: 1920px;
+        height: 1080px;
+        position: absolute;
+        inset: 0;
+        overflow: hidden;
+      }
+      section,
+      main {
+        background: #091222;
+      }
+      div,
+      img,
+      svg {
+        position: absolute;
+      }
+      img {
+        object-fit: contain;
+      }
+      .line {
+        white-space: nowrap;
+        letter-spacing: -0.048em;
+        line-height: 1.04;
+        font-weight: 700;
+      }
+      .kicker {
+        font-size: 30px;
+        text-transform: uppercase;
+        letter-spacing: 0.13em;
+        font-weight: 700;
+      }
+      svg text {
+        font-family: Display, sans-serif;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="main"
+      data-composition-id="main"
+      data-width="1920"
+      data-height="1080"
+      data-start="0"
+      data-duration="50"
+    >
+      <audio
+        class="clip"
+        id="score"
+        data-start="0"
+        data-duration="50"
+        data-track-index="40"
+        src="out/score.wav"
+      ></audio>
+      <section
+        class="clip"
+        id="s0"
+        data-start="0"
+        data-duration="4"
+        data-track-index="1"
+      >
+        <div
+          class="kicker"
+          style="left: 161px; top: 110px; font-size: 31px; color: #68d4ff"
+        >
+          Kube Dojo Academy
+        </div>
+        <div
+          class="line"
+          style="left: 154px; top: 178px; font-size: 82px; color: #f3f8ff"
+        >
+          Where will this Pod run?
+        </div>
+        <img
+          class="shot"
+          src="out/step0.png"
+          alt="step0"
+          style="left: 152px; top: 329px; width: 1616px; height: 560px"
+        />
+      </section>
+      <section
+        class="clip"
+        id="s1"
+        data-start="4"
+        data-duration="4"
+        data-track-index="2"
+      >
+        <svg viewBox="0 0 1920 1080" width="1920" height="1080" fill="none">
+          <circle
+            cx="1430"
+            cy="490"
+            r="354"
+            stroke="#68d4ff"
+            stroke-opacity=".14"
+            stroke-width="2"
+          />
+          <circle
+            cx="1430"
+            cy="490"
+            r="407"
+            stroke="#68d4ff"
+            stroke-opacity=".14"
+            stroke-width="2"
+          />
+          <circle
+            cx="1430"
+            cy="490"
+            r="493"
+            stroke="#68d4ff"
+            stroke-opacity=".14"
+            stroke-width="2"
+          />
+          <circle
+            cx="1430"
+            cy="490"
+            r="633"
+            stroke="#68d4ff"
+            stroke-opacity=".14"
+            stroke-width="2"
+          />
+          <circle cx="1734" cy="219" r="11" fill="#68d4ff" />
+          <circle cx="1080" cy="837" r="8" fill="#76edbd" />
+        </svg>
+        <div
+          class="kicker"
+          style="left: 168px; top: 153px; font-size: 30px; color: #68d4ff"
+        >
+          Kube Dojo Academy
+        </div>
+        <div
+          class="line"
+          style="left: 168px; top: 231px; font-size: 93px; color: #f3f8ff"
+        >
+          Learn Kubernetes visually
+        </div>
+        <img
+          class="shot"
+          src="out/welcome.png"
+          alt="welcome"
+          style="left: 153px; top: 389px; width: 1610px; height: 397px"
+        />
+      </section>
+      <section
+        class="clip"
+        id="s2"
+        data-start="8"
+        data-duration="8"
+        data-track-index="3"
+      >
+        <div
+          class="kicker"
+          style="left: 155px; top: 113px; font-size: 30px; color: #68d4ff"
+        >
+          Interactive lesson / Scheduling
+        </div>
+        <div
+          class="line"
+          style="left: 151px; top: 173px; font-size: 80px; color: #f3f8ff"
+        >
+          Follow the scheduler, step by step
+        </div>
+        <div class="shot" style="width: 1920px; height: 1080px">
+          <img
+            class="swap frame0"
+            src="out/step0.png"
+            alt="step0"
+            style="left: 130px; top: 308px; width: 1660px; height: 601px"
+          /><img
+            class="swap frame1"
+            src="out/step1.png"
+            alt="step1"
+            style="left: 130px; top: 308px; width: 1660px; height: 601px"
+          /><img
+            class="swap frame2"
+            src="out/step2.png"
+            alt="step2"
+            style="left: 130px; top: 308px; width: 1660px; height: 601px"
+          /><img
+            class="swap frame3"
+            src="out/step3.png"
+            alt="step3"
+            style="left: 130px; top: 308px; width: 1660px; height: 601px"
+          /><img
+            class="swap frame4"
+            src="out/step4.png"
+            alt="step4"
+            style="left: 130px; top: 308px; width: 1660px; height: 601px"
+          /><img
+            class="swap frame5"
+            src="out/step5.png"
+            alt="step5"
+            style="left: 130px; top: 308px; width: 1660px; height: 601px"
+          />
+        </div>
+      </section>
+      <section
+        class="clip"
+        id="s3"
+        data-start="16"
+        data-duration="3"
+        data-track-index="4"
+      >
+        <div
+          class="kicker"
+          style="left: 161px; top: 110px; font-size: 31px; color: #68d4ff"
+        >
+          Practice quiz
+        </div>
+        <div
+          class="line"
+          style="left: 154px; top: 178px; font-size: 82px; color: #f3f8ff"
+        >
+          Can you spot the right answer?
+        </div>
+        <img
+          class="shot"
+          src="out/quiz.png"
+          alt="quiz"
+          style="left: 152px; top: 329px; width: 1616px; height: 560px"
+        />
+      </section>
+      <section
+        class="clip"
+        id="s4"
+        data-start="19"
+        data-duration="3.5"
+        data-track-index="5"
+      >
+        <div
+          class="kicker"
+          style="left: 161px; top: 110px; font-size: 31px; color: #68d4ff"
+        >
+          Check your reasoning
+        </div>
+        <div
+          class="line"
+          style="left: 154px; top: 178px; font-size: 82px; color: #f3f8ff"
+        >
+          See why the answer works
+        </div>
+        <img
+          class="shot"
+          src="out/answer.png"
+          alt="answer"
+          style="left: 152px; top: 329px; width: 1616px; height: 560px"
+        />
+      </section>
+      <section
+        class="clip"
+        id="s5"
+        data-start="22.5"
+        data-duration="3.5"
+        data-track-index="6"
+      >
+        <svg viewBox="0 0 1920 1080" width="1920" height="1080" fill="none">
+          <circle
+            cx="1430"
+            cy="490"
+            r="354"
+            stroke="#68d4ff"
+            stroke-opacity=".14"
+            stroke-width="2"
+          />
+          <circle
+            cx="1430"
+            cy="490"
+            r="407"
+            stroke="#68d4ff"
+            stroke-opacity=".14"
+            stroke-width="2"
+          />
+          <circle
+            cx="1430"
+            cy="490"
+            r="493"
+            stroke="#68d4ff"
+            stroke-opacity=".14"
+            stroke-width="2"
+          />
+          <circle
+            cx="1430"
+            cy="490"
+            r="633"
+            stroke="#68d4ff"
+            stroke-opacity=".14"
+            stroke-width="2"
+          />
+          <circle cx="1734" cy="219" r="11" fill="#68d4ff" />
+          <circle cx="1080" cy="837" r="8" fill="#76edbd" />
+        </svg>
+        <div
+          class="kicker"
+          style="left: 168px; top: 177px; font-size: 30px; color: #68d4ff"
+        >
+          Kube Dojo Academy
+        </div>
+        <div
+          class="line"
+          style="left: 168px; top: 255px; font-size: 86px; color: #f3f8ff"
+        >
+          30 lessons. No account required.
+        </div>
+        <img
+          class="shot"
+          src="out/progress.png"
+          alt="progress"
+          style="left: 154px; top: 468px; width: 1596px; height: 150px"
+        />
+        <div
+          class="line"
+          style="left: 168px; top: 699px; font-size: 52px; color: #68d4ff"
+        >
+          Progress stays in your browser.
+        </div>
+      </section>
+      <section
+        class="clip"
+        id="s6"
+        data-start="26"
+        data-duration="2.5"
+        data-track-index="7"
+      >
+        <svg viewBox="0 0 1920 1080" width="1920" height="1080" fill="none">
+          <path d="M0 0v1080 M0 0h1920" stroke="#76edbd" opacity=".067" />
+          <path d="M80 0v1080 M0 80h1920" stroke="#76edbd" opacity=".067" />
+          <path d="M160 0v1080 M0 160h1920" stroke="#76edbd" opacity=".067" />
+          <path d="M240 0v1080 M0 240h1920" stroke="#76edbd" opacity=".067" />
+          <path d="M320 0v1080 M0 320h1920" stroke="#76edbd" opacity=".067" />
+          <path d="M400 0v1080 M0 400h1920" stroke="#76edbd" opacity=".067" />
+          <path d="M480 0v1080 M0 480h1920" stroke="#76edbd" opacity=".067" />
+          <path d="M560 0v1080 M0 560h1920" stroke="#76edbd" opacity=".067" />
+          <path d="M640 0v1080 M0 640h1920" stroke="#76edbd" opacity=".067" />
+          <path d="M720 0v1080 M0 720h1920" stroke="#76edbd" opacity=".067" />
+          <path d="M800 0v1080 M0 800h1920" stroke="#76edbd" opacity=".067" />
+          <path d="M880 0v1080 M0 880h1920" stroke="#76edbd" opacity=".067" />
+          <path d="M960 0v1080 M0 960h1920" stroke="#76edbd" opacity=".067" />
+          <path d="M1040 0v1080 M0 1040h1920" stroke="#76edbd" opacity=".067" />
+          <path d="M1120 0v1080 M0 1120h1920" stroke="#76edbd" opacity=".067" />
+          <path d="M1200 0v1080 M0 1200h1920" stroke="#76edbd" opacity=".067" />
+          <path d="M1280 0v1080 M0 1280h1920" stroke="#76edbd" opacity=".067" />
+          <path d="M1360 0v1080 M0 1360h1920" stroke="#76edbd" opacity=".067" />
+          <path d="M1440 0v1080 M0 1440h1920" stroke="#76edbd" opacity=".067" />
+          <path d="M1520 0v1080 M0 1520h1920" stroke="#76edbd" opacity=".067" />
+          <path d="M1600 0v1080 M0 1600h1920" stroke="#76edbd" opacity=".067" />
+          <path d="M1680 0v1080 M0 1680h1920" stroke="#76edbd" opacity=".067" />
+          <path d="M1760 0v1080 M0 1760h1920" stroke="#76edbd" opacity=".067" />
+          <path d="M1840 0v1080 M0 1840h1920" stroke="#76edbd" opacity=".067" />
+        </svg>
+        <div
+          class="kicker"
+          style="left: 168px; top: 322px; font-size: 30px; color: #68d4ff"
+        >
+          Local labs / KubeDojo CLI
+        </div>
+        <div
+          class="line"
+          style="left: 168px; top: 400px; font-size: 117px; color: #f3f8ff"
+        >
+          Ready for a real cluster?
+        </div>
+        <div
+          class="line"
+          style="left: 165px; top: 586px; font-size: 58px; color: #68d4ff"
+        >
+          Fix a failing deployment.
+        </div>
+      </section>
+      <video
+        style="position: absolute; inset: 0"
+        id="terminal"
+        class="clip"
+        data-start="28.5"
+        data-duration="6.0"
+        data-track-index="31"
+        muted
+        playsinline
+        src="out/terminal.mp4"
+        width="1920"
+        height="1080"
+      ></video>
+      <video
+        style="position: absolute; inset: 0"
+        id="checked"
+        class="clip"
+        data-start="34.5"
+        data-duration="3.5"
+        data-track-index="31"
+        muted
+        playsinline
+        src="out/checked.mp4"
+        width="1920"
+        height="1080"
+      ></video>
+      <section
+        class="clip"
+        id="s9"
+        data-start="38"
+        data-duration="4"
+        data-track-index="10"
+      >
+        <svg viewBox="0 0 1920 1080" width="1920" height="1080" fill="none">
+          <circle
+            cx="1430"
+            cy="490"
+            r="354"
+            stroke="#68d4ff"
+            stroke-opacity=".14"
+            stroke-width="2"
+          />
+          <circle
+            cx="1430"
+            cy="490"
+            r="407"
+            stroke="#68d4ff"
+            stroke-opacity=".14"
+            stroke-width="2"
+          />
+          <circle
+            cx="1430"
+            cy="490"
+            r="493"
+            stroke="#68d4ff"
+            stroke-opacity=".14"
+            stroke-width="2"
+          />
+          <circle
+            cx="1430"
+            cy="490"
+            r="633"
+            stroke="#68d4ff"
+            stroke-opacity=".14"
+            stroke-width="2"
+          />
+          <circle cx="1734" cy="219" r="11" fill="#68d4ff" />
+          <circle cx="1080" cy="837" r="8" fill="#76edbd" />
+        </svg>
+        <div
+          class="kicker"
+          style="left: 168px; top: 232px; font-size: 30px; color: #68d4ff"
+        >
+          Local setup  /  Docker
+        </div>
+        <div
+          class="line"
+          style="left: 168px; top: 310px; font-size: 99px; color: #f3f8ff"
+        >
+          212 verified
+        </div>
+        <div
+          class="line"
+          style="left: 168px; top: 418px; font-size: 99px; color: #68d4ff"
+        >
+          questions
+        </div>
+        <div
+          class="line"
+          style="
+            left: 168px;
+            top: 568px;
+            font-size: 41px;
+            color: #f3f8ff;
+            letter-spacing: -0.025em;
+            font-weight: 500;
+          "
+        >
+          Start with “kubedojo up”
+        </div>
+        <img
+          class="shot"
+          src="out/track.png"
+          alt="track"
+          style="left: 913px; top: 179px; width: 882px; height: 668px"
+        />
+      </section>
+      <section
+        class="clip"
+        id="s10"
+        data-start="42"
+        data-duration="4.5"
+        data-track-index="11"
+      >
+        <svg viewBox="0 0 1920 1080" width="1920" height="1080" fill="none">
+          <path d="M0 0v1080 M0 0h1920" stroke="#76edbd" opacity=".067" />
+          <path d="M80 0v1080 M0 80h1920" stroke="#76edbd" opacity=".067" />
+          <path d="M160 0v1080 M0 160h1920" stroke="#76edbd" opacity=".067" />
+          <path d="M240 0v1080 M0 240h1920" stroke="#76edbd" opacity=".067" />
+          <path d="M320 0v1080 M0 320h1920" stroke="#76edbd" opacity=".067" />
+          <path d="M400 0v1080 M0 400h1920" stroke="#76edbd" opacity=".067" />
+          <path d="M480 0v1080 M0 480h1920" stroke="#76edbd" opacity=".067" />
+          <path d="M560 0v1080 M0 560h1920" stroke="#76edbd" opacity=".067" />
+          <path d="M640 0v1080 M0 640h1920" stroke="#76edbd" opacity=".067" />
+          <path d="M720 0v1080 M0 720h1920" stroke="#76edbd" opacity=".067" />
+          <path d="M800 0v1080 M0 800h1920" stroke="#76edbd" opacity=".067" />
+          <path d="M880 0v1080 M0 880h1920" stroke="#76edbd" opacity=".067" />
+          <path d="M960 0v1080 M0 960h1920" stroke="#76edbd" opacity=".067" />
+          <path d="M1040 0v1080 M0 1040h1920" stroke="#76edbd" opacity=".067" />
+          <path d="M1120 0v1080 M0 1120h1920" stroke="#76edbd" opacity=".067" />
+          <path d="M1200 0v1080 M0 1200h1920" stroke="#76edbd" opacity=".067" />
+          <path d="M1280 0v1080 M0 1280h1920" stroke="#76edbd" opacity=".067" />
+          <path d="M1360 0v1080 M0 1360h1920" stroke="#76edbd" opacity=".067" />
+          <path d="M1440 0v1080 M0 1440h1920" stroke="#76edbd" opacity=".067" />
+          <path d="M1520 0v1080 M0 1520h1920" stroke="#76edbd" opacity=".067" />
+          <path d="M1600 0v1080 M0 1600h1920" stroke="#76edbd" opacity=".067" />
+          <path d="M1680 0v1080 M0 1680h1920" stroke="#76edbd" opacity=".067" />
+          <path d="M1760 0v1080 M0 1760h1920" stroke="#76edbd" opacity=".067" />
+          <path d="M1840 0v1080 M0 1840h1920" stroke="#76edbd" opacity=".067" />
+        </svg>
+        <div
+          class="kicker"
+          style="left: 165px; top: 117px; font-size: 30px; color: #68d4ff"
+        >
+          How it works / Two learning environments
+        </div>
+        <div
+          class="line"
+          style="left: 160px; top: 182px; font-size: 81px; color: #f3f8ff"
+        >
+          From the browser to a local lab
+        </div>
+        <svg viewBox="0 0 1920 1080" width="1920" height="1080" fill="none">
+          <path
+            class="trace"
+            d="M573.0 520h215.0l-20 -17m20 17 -20 17"
+            stroke="#68d4ff"
+            stroke-width="6"
+            stroke-linecap="round"
+          />
+          <path
+            class="trace"
+            d="M1128.0 520h215.0l-20 -17m20 17 -20 17"
+            stroke="#68d4ff"
+            stroke-width="6"
+            stroke-linecap="round"
+          />
+          <g transform="translate(405.0 520) scale(0.94)">
+            <g class="slab">
+              <path
+                d="M-182 0v33L0 130l182-97V0"
+                fill="#17344a"
+                stroke="#76edbd"
+                stroke-width="3"
+              />
+              <path
+                d="M0 -96L182 0 0 96 -182 0Z"
+                fill="#102337"
+                stroke="#76edbd"
+                stroke-width="4"
+              />
+              <path d="M0 98v32" stroke="#76edbd" stroke-width="3" />
+              <text
+                y="12"
+                font-size="46"
+                font-weight="700"
+                fill="#76edbd"
+                text-anchor="middle"
+              >
+                Static
+              </text>
+              <text y="193" font-size="37" fill="#f3f8ff" text-anchor="middle">
+                Browser Academy
+              </text>
+            </g>
+          </g>
+          <g transform="translate(960.0 520) scale(0.94)">
+            <g class="slab">
+              <path
+                d="M-182 0v33L0 130l182-97V0"
+                fill="#17344a"
+                stroke="#68d4ff"
+                stroke-width="3"
+              />
+              <path
+                d="M0 -96L182 0 0 96 -182 0Z"
+                fill="#102337"
+                stroke="#68d4ff"
+                stroke-width="4"
+              />
+              <path d="M0 98v32" stroke="#68d4ff" stroke-width="3" />
+              <text
+                y="12"
+                font-size="46"
+                font-weight="700"
+                fill="#68d4ff"
+                text-anchor="middle"
+              >
+                CLI
+              </text>
+              <text y="193" font-size="37" fill="#f3f8ff" text-anchor="middle">
+                Start a local lab
+              </text>
+            </g>
+          </g>
+          <g transform="translate(1515.0 520) scale(0.94)">
+            <g class="slab">
+              <path
+                d="M-182 0v33L0 130l182-97V0"
+                fill="#17344a"
+                stroke="#68d4ff"
+                stroke-width="3"
+              />
+              <path
+                d="M0 -96L182 0 0 96 -182 0Z"
+                fill="#102337"
+                stroke="#68d4ff"
+                stroke-width="4"
+              />
+              <path d="M0 98v32" stroke="#68d4ff" stroke-width="3" />
+              <text
+                y="12"
+                font-size="46"
+                font-weight="700"
+                fill="#68d4ff"
+                text-anchor="middle"
+              >
+                kind
+              </text>
+              <text y="193" font-size="37" fill="#f3f8ff" text-anchor="middle">
+                Practice on a cluster
+              </text>
+            </g>
+          </g>
+        </svg>
+        <div
+          class="line"
+          style="
+            left: 166px;
+            top: 812px;
+            font-size: 41px;
+            color: #68d4ff;
+            letter-spacing: -0.018em;
+          "
+        ></div>
+      </section>
+      <section
+        class="clip"
+        id="s11"
+        data-start="46.5"
+        data-duration="3.5"
+        data-track-index="12"
+      >
+        <svg viewBox="0 0 1920 1080" width="1920" height="1080" fill="none">
+          <circle
+            cx="1430"
+            cy="490"
+            r="354"
+            stroke="#68d4ff"
+            stroke-opacity=".14"
+            stroke-width="2"
+          />
+          <circle
+            cx="1430"
+            cy="490"
+            r="407"
+            stroke="#68d4ff"
+            stroke-opacity=".14"
+            stroke-width="2"
+          />
+          <circle
+            cx="1430"
+            cy="490"
+            r="493"
+            stroke="#68d4ff"
+            stroke-opacity=".14"
+            stroke-width="2"
+          />
+          <circle
+            cx="1430"
+            cy="490"
+            r="633"
+            stroke="#68d4ff"
+            stroke-opacity=".14"
+            stroke-width="2"
+          />
+          <circle cx="1734" cy="219" r="11" fill="#68d4ff" />
+          <circle cx="1080" cy="837" r="8" fill="#76edbd" />
+        </svg>
+        <div
+          class="kicker"
+          style="left: 168px; top: 270px; font-size: 30px; color: #68d4ff"
+        >
+          Kube Dojo Academy + KubeDojo CLI
+        </div>
+        <div
+          class="line"
+          style="left: 168px; top: 348px; font-size: 112px; color: #f3f8ff"
+        >
+          Learn it. Run it.
+        </div>
+        <div
+          class="line"
+          style="left: 168px; top: 471px; font-size: 112px; color: #68d4ff"
+        >
+          Prove it.
+        </div>
+        <div
+          class="line"
+          style="
+            left: 168px;
+            top: 636px;
+            font-size: 41px;
+            color: #f3f8ff;
+            letter-spacing: -0.025em;
+            font-weight: 500;
+          "
+        >
+          Start with the scheduling lesson.
+        </div>
+        <svg viewBox="0 0 1920 1080" width="1920" height="1080" fill="none">
+          <g transform="translate(1490 485) scale(1.66)">
+            <g class="slab">
+              <path
+                d="M-182 0v33L0 130l182-97V0"
+                fill="#17344a"
+                stroke="#76edbd"
+                stroke-width="3"
+              />
+              <path
+                d="M0 -96L182 0 0 96 -182 0Z"
+                fill="#102337"
+                stroke="#76edbd"
+                stroke-width="4"
+              />
+              <path d="M0 98v32" stroke="#76edbd" stroke-width="3" />
+              <text
+                y="12"
+                font-size="46"
+                font-weight="700"
+                fill="#76edbd"
+                text-anchor="middle"
+              >
+                ✓
+              </text>
+              <text
+                y="193"
+                font-size="37"
+                fill="#f3f8ff"
+                text-anchor="middle"
+              ></text>
+            </g>
+          </g>
+        </svg>
+      </section>
+    </div>
+    <script src="out/gsap.min.js"></script>
+    <script>
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+      function shot(id, at) {
+        const root = document.querySelector(id);
+        function enter(selector, from, duration, stagger, delay = 0) {
+          const targets = root.querySelectorAll(selector);
+          if (targets.length)
+            tl.from(
+              targets,
+              { ...from, duration, stagger, ease: "power3.out" },
+              at + delay,
+            );
+        }
+        enter(".kicker", { x: -26, opacity: 0 }, 0.36, 0);
+        enter(
+          ".line",
+          { clipPath: "inset(0 100% 0 0)", x: -18 },
+          0.55,
+          0.085,
+          0.04,
+        );
+        enter(
+          ".shot",
+          { scale: 0.93, x: 36, opacity: at === 0 ? 1 : 0 },
+          0.6,
+          0.12,
+        );
+        enter(".slab", { y: -45, opacity: 0 }, 0.6, 0.77, 0.15);
+        enter(".detail", { x: -42, opacity: 0 }, 0.55, 1.05, 0.25);
+        const dur = Number(root.dataset.duration);
+        if (root.querySelector(".slab") && root.querySelector(".trace")) {
+          const flow = root.querySelectorAll(".trace");
+          flow.forEach((path, j) =>
+            tl.to(
+              path,
+              { strokeWidth: 12, duration: 0.36, repeat: 1, yoyo: true },
+              at + 1 + j * 1.35,
+            ),
+          );
+        }
+        if (root.querySelector(".shot") && !root.querySelector(".swap")) {
+          tl.to(
+            root.querySelectorAll(".shot"),
+            { scale: 1.034, duration: dur - 0.7, ease: "sine.inOut" },
+            at + 0.65,
+          );
+        }
+        if (root.querySelector("svg circle")) {
+          tl.to(
+            root.querySelectorAll('svg circle[r="11"],svg circle[r="8"]'),
+            { y: 48, duration: dur, ease: "sine.inOut" },
+            at,
+          );
+        }
+        if (root.querySelector(".detail") || root.querySelector(".trace")) {
+          const note = root.querySelector(":scope > .line:last-child");
+          if (note)
+            tl.from(note, { opacity: 0, duration: 0.42 }, at + dur * 0.56);
+        }
+        for (const path of root.querySelectorAll(".trace")) {
+          const length = path.getTotalLength();
+          tl.fromTo(
+            path,
+            { strokeDasharray: length, strokeDashoffset: length },
+            { strokeDashoffset: 0, duration: 0.72, ease: "power2.inOut" },
+            at + 0.35,
+          );
+        }
+        for (const el of root.querySelectorAll(".swap:not(.frame0)"))
+          tl.set(el, { opacity: 0 }, 0);
+      }
+      shot("#s0", 0);
+      shot("#s1", 4);
+      shot("#s2", 8);
+      tl.set("#s2 .frame1", { opacity: 1 }, 9.2).set(
+        "#s2 .frame0",
+        { opacity: 0 },
+        9.2,
+      );
+      tl.set("#s2 .frame2", { opacity: 1 }, 10.5).set(
+        "#s2 .frame1",
+        { opacity: 0 },
+        10.5,
+      );
+      tl.set("#s2 .frame3", { opacity: 1 }, 11.9).set(
+        "#s2 .frame2",
+        { opacity: 0 },
+        11.9,
+      );
+      tl.set("#s2 .frame4", { opacity: 1 }, 13.3).set(
+        "#s2 .frame3",
+        { opacity: 0 },
+        13.3,
+      );
+      tl.set("#s2 .frame5", { opacity: 1 }, 14.7).set(
+        "#s2 .frame4",
+        { opacity: 0 },
+        14.7,
+      );
+      shot("#s3", 16);
+      shot("#s4", 19);
+      shot("#s5", 22.5);
+      shot("#s6", 26);
+
+      shot("#s9", 38);
+      shot("#s10", 42);
+      shot("#s11", 46.5);
+      window.__timelines.main = tl;
+    </script>
+  </body>
+</html>

@@ -38,3 +38,11 @@ loop more than once, joined on bar lines, and the volume is lowered.
 
 Typing, key press, click, whoosh, pop and the bass impact come from the sound library bundled with
 the [HyperFrames](https://hyperframes.heygen.com) command line tool, which also rendered the videos.
+
+## `kubedojo-academy-promo.mp4`
+
+Academy browser session and silent excerpts of the existing local CLI tour. The music credit above applies only to the two longer films.
+
+Original instrumental synthesized in [music.py](../../preview/promo/music.py) without samples.
+The display typeface is Space Grotesk ([SIL Open Font License](../../preview/promo/assets/fonts/OFL.txt)).
+HyperFrames 0.9.104, GSAP 3.15.0 and FFmpeg are production tools only.

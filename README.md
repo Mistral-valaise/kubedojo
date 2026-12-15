@@ -15,6 +15,10 @@ your skills sharp, or to prepare for the five exams on the road to Kubestronaut 
 ![Kubernetes](https://img.shields.io/badge/Kubernetes-v1.37-326ce5)
 ![Questions](https://img.shields.io/badge/questions-212_verified-3ddc97)
 
+[![KubeDojo scheduling diagram and successful local lab checks](docs/images/kubedojo-hero.webp)](docs/media/kubedojo-academy-promo.mp4)
+
+[**▶ Explore KubeDojo and Academy · 0:50 · with sound**](docs/media/kubedojo-academy-promo.mp4) · [English captions](docs/media/kubedojo-academy-promo.vtt)
+
 [Quick start](#quick-start) · [What you can do](#what-you-can-do) · [How it works](#how-it-works) · [Run it for your team](#run-it-for-your-team) · [Contribute](#contributing)
 
 ![Solving a question in kubedojo: task on the left, terminal on the right, per-check feedback](docs/images/practice.gif)
