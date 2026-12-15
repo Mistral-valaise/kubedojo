@@ -1,0 +1,52 @@
+<template>
+  <style>
+    #root {
+      position: absolute; inset: 0; overflow: hidden;
+      background: #090e1a; font-family: 'Inter', sans-serif; color: #f8fafc;
+    }
+    .crumb {
+      position: absolute; top: 38px; left: 50%; transform: translateX(-50%); z-index: 10;
+      display: flex; align-items: center; gap: 10px; padding: 10px 22px;
+      border-radius: 12px; background: rgba(9, 14, 26, 0.9); border: 1px solid #334155;
+      font-size: 28px; font-weight: 600; color: #94a3b8;
+    }
+    .crumb .on { padding: 4px 14px; border-radius: 8px; background: #ffffff; color: #0f172a; font-weight: 800; }
+    .stage { position: absolute; inset: 0; overflow: hidden; }
+    .shot {
+      position: absolute; inset: 0; width: 1920px; height: 1080px;
+      object-fit: cover; object-position: top;
+    }
+    .cap {
+      position: absolute; left: 76px; bottom: 64px; z-index: 10;
+      background: #ffffff; color: #0f172a; border-radius: 12px;
+      padding: 18px 30px; font-size: 36px; font-weight: 800; letter-spacing: -0.02em;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+    .cap span { color: #2563eb; }
+  </style>
+  <div id="root" data-composition-id="cli" data-width="1920" data-height="1080">
+    <div class="stage" id="c-stage" data-layout-allow-overflow>
+      <img id="img-ws" class="shot" src="assets/assistant-workspace.png" alt="KubeDojo Workspace" />
+      <img id="img-rep" class="shot" src="assets/report.png" alt="Exam Score Report" style="opacity:0" />
+    </div>
+    <div class="crumb"><span>Academy</span> › <span class="on">CLI Labs</span> › <span>Architecture</span> › <span>Start</span></div>
+    <div class="cap" id="cc1">A real kind cluster. A real terminal. <span>212 verified tasks.</span></div>
+    <div class="cap" id="cc2" style="opacity:0">Timed Kubestronaut exam reports &amp; <span>read-only AI diagnostics.</span></div>
+  </div>
+  <script>
+    (() => {
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo('#root', { opacity: 0 }, { opacity: 1, duration: 0.3 }, 0);
+      tl.fromTo('#img-ws', { scale: 1.06 }, { scale: 1.0, duration: 6.2, ease: 'power1.out' }, 0);
+      tl.fromTo('#cc1', { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.45, ease: 'expo.out' }, 0.35);
+      // Clean match-cut to exam score report
+      tl.to('#cc1', { opacity: 0, duration: 0.25 }, 6.0);
+      tl.to('#img-ws', { opacity: 0, duration: 0.35 }, 6.1);
+      tl.fromTo('#img-rep', { opacity: 0, scale: 1.05 }, { opacity: 1, scale: 1.0, duration: 0.55, ease: 'expo.out' }, 6.2);
+      tl.fromTo('#cc2', { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.45, ease: 'expo.out' }, 6.45);
+      tl.to('#c-stage', { scale: 0.85, opacity: 0, duration: 0.55, ease: 'power3.in' }, 11.55);
+      tl.to('#cc2', { opacity: 0, duration: 0.3 }, 11.65);
+      window.__timelines['cli'] = tl;
+    })();
+  </script>
+</template>

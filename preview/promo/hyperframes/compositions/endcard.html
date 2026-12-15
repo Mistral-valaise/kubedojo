@@ -1,0 +1,60 @@
+<template>
+  <style>
+    #root {
+      position: absolute; inset: 0; overflow: hidden;
+      background-color: #090e1a;
+      background-image: radial-gradient(rgba(148, 163, 184, 0.16) 1.5px, transparent 1.5px);
+      background-size: 28px 28px;
+      font-family: 'Inter', sans-serif; color: #f8fafc;
+    }
+    .wrap {
+      position: absolute; left: 120px; right: 120px; top: 160px; bottom: 150px;
+      display: flex; flex-direction: column; justify-content: center; gap: 36px;
+    }
+    .brand {
+      font-family: 'JetBrains Mono', monospace; font-size: 32px; font-weight: 800;
+      color: #3ddc97; letter-spacing: 0.08em; text-transform: uppercase;
+    }
+    h1 { font-size: 88px; font-weight: 800; line-height: 1.08; letter-spacing: -0.03em; max-width: 1460px; }
+    .hl {
+      display: inline-block; padding: 2px 22px 10px; border-radius: 12px;
+      background: #3b82f6; color: #ffffff;
+    }
+    .bottom {
+      margin-top: 24px; display: flex; align-items: center; justify-content: space-between; gap: 40px;
+    }
+    .cmd-col { display: flex; flex-direction: column; gap: 18px; }
+    .cmd {
+      padding: 20px 30px; border-radius: 14px; background: #0d1424;
+      border: 1.5px solid #3ddc97; font-family: 'JetBrains Mono', monospace;
+      font-size: 30px; color: #6ee7b7; font-weight: 700;
+    }
+    .url { font-size: 30px; color: #cbd5e1; font-weight: 600; }
+    .qr-box {
+      padding: 16px; border-radius: 18px; background: #ffffff;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+    }
+    .qr-box img { width: 200px; height: 200px; display: block; }
+  </style>
+  <div id="root" data-composition-id="endcard" data-width="1920" data-height="1080">
+    <div class="wrap">
+      <div class="brand" id="kb">kubedojo &amp; academy · Apache-2.0</div>
+      <h1 id="kt">Get good at Linux &amp; Kubernetes,<br/><span class="hl">in browser &amp; real clusters.</span></h1>
+      <div class="bottom">
+        <div class="cmd-col" id="kc">
+          <div class="cmd">$ ./kubedojo up</div>
+          <div class="url">github.com/Mistral-valaise/kubedojo · mistraln.de</div>
+        </div>
+        <div class="qr-box" id="kq"><img src="assets/qr.svg" alt="GitHub QR" /></div>
+      </div>
+    </div>
+  </div>
+  <script>
+    (() => {
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo('#root', { opacity: 0 }, { opacity: 1, duration: 0.4 }, 0);
+      tl.fromTo(['#kb', '#kt', '#kc', '#kq'], { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.45, stagger: 0.18, ease: 'expo.out' }, 0.2);
+      window.__timelines['endcard'] = tl;
+    })();
+  </script>
+</template>

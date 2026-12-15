@@ -17,11 +17,13 @@ your skills sharp, or to prepare for the five exams on the road to Kubestronaut 
 
 [Quick start](#quick-start) · [What you can do](#what-you-can-do) · [How it works](#how-it-works) · [Run it for your team](#run-it-for-your-team) · [Contribute](#contributing)
 
+<a href="docs/media/kubedojo-academy-promo.mp4"><img src="docs/images/hero-banner.jpg" alt="KubeDojo and Academy — Real kind Clusters, 212 Verified Tasks and 30 Interactive Lessons" width="840"></a>
+
 ![Solving a question in kubedojo: task on the left, terminal on the right, per-check feedback](docs/images/practice.gif)
 
-[Watch the tour](docs/media/kubedojo-promo.mp4) (2:30) · [Watch how it is built](docs/media/kubedojo-architecture.mp4) (2:52)
+[Watch the 48s trailer (Live Academy + CLI)](docs/media/kubedojo-academy-promo.mp4) (0:48) · [Watch the full tour](docs/media/kubedojo-promo.mp4) (2:30) · [Watch how it is built](docs/media/kubedojo-architecture.mp4) (2:52)
 
-Both are MP4 files with sound; [credits](docs/media/CREDITS.md).
+All three are MP4 files with sound ([captions](docs/media/kubedojo-academy-promo.vtt), [credits](docs/media/CREDITS.md)).
 
 </div>
 
