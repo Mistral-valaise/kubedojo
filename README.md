@@ -15,7 +15,7 @@ your skills sharp, or to prepare for the five exams on the road to Kubestronaut 
 ![Kubernetes](https://img.shields.io/badge/Kubernetes-v1.37-326ce5)
 ![Questions](https://img.shields.io/badge/questions-212_verified-3ddc97)
 
-[Quick start](#quick-start) · [What you can do](#what-you-can-do) · [How it works](#how-it-works) · [Run it for your team](#run-it-for-your-team) · [Contribute](#contributing)
+[**Try Kube Dojo Academy Live (kubedojo.mistraln.de)**](https://kubedojo.mistraln.de) · [Quick start](#quick-start) · [What you can do](#what-you-can-do) · [How it works](#how-it-works) · [Run it for your team](#run-it-for-your-team) · [Contribute](#contributing)
 
 <a href="docs/media/kubedojo-academy-promo.mp4"><img src="docs/images/hero-banner.jpg" alt="KubeDojo and Academy — Real kind Clusters, 212 Verified Tasks and 30 Interactive Lessons" width="840"></a>
 

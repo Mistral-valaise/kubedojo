@@ -96,6 +96,21 @@ class AcademyTest(unittest.TestCase):
         netpol = next(d for d in docs if d["kind"] == "NetworkPolicy")
         self.assertEqual(netpol["spec"]["egress"], [])
 
+    def test_ac07_responsive_mobile_drawer_vertical_diagram_and_csp_clean(self) -> None:
+        html = (ROOT / "public" / "index.html").read_text(encoding="utf-8")
+        css = (ROOT / "public" / "style.css").read_text(encoding="utf-8")
+        js = (ROOT / "public" / "app.js").read_text(encoding="utf-8")
+
+        # Strict CSP: zero inline style attributes in HTML
+        self.assertNotIn(" style=", html)
+        for required_id in ("mobile-menu-btn", "lesson-sidebar", "drawer-close", "lesson-search", "theme-toggle"):
+            self.assertIn(required_id, html)
+        # Responsive mobile patterns: slide-over drawer, swipeable track tabs, scrollable table wrapper, vertical SVG
+        for css_token in (".table-wrap", ".sidebar.is-open", "diag-vertical", "diag-horizontal", "data-theme=\"light\""):
+            self.assertIn(css_token, css)
+        for js_token in ("diag-vertical", "table-wrap", "renderRichText", "setDrawerOpen"):
+            self.assertIn(js_token, js)
+
 
 if __name__ == "__main__":
     unittest.main()
