@@ -2,8 +2,9 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <meta name="theme-color" content="#070b14">
   <title>Kube Dojo Academy · Pareto Kubernetes &amp; Linux Practice</title>
   <link rel="stylesheet" href="style.css">
   <script defer src="academy-data.js"></script>
@@ -16,33 +17,63 @@
     <div class="topbar-inner">
       <div class="brand">
         <span class="brand-mark" aria-hidden="true">⬡</span>
-        <div>
-          <strong>Kube Dojo Academy</strong>
-          <small>30 Pareto lessons · KCNA · KCSA · CKA · CKAD · CKS · Linux/Vim</small>
+        <div class="brand-text">
+          <strong><span class="brand-full">Kube Dojo Academy</span><span class="brand-short" aria-hidden="true">KubeDojo</span></strong>
+          <small class="brand-sub">30 Pareto lessons · KCNA · KCSA · CKA · CKAD · CKS · Linux/Vim</small>
         </div>
       </div>
-      <div class="progress-bar-wrap" aria-label="Local browser progress">
-        <span id="progress-label" data-testid="progress-label">0 / 30 completed</span>
-        <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="30" aria-valuenow="0" id="progress-bar">
-          <div class="progress-fill" id="progress-fill"></div>
+
+      <div class="topbar-actions">
+        <div class="progress-bar-wrap" aria-label="Local browser progress">
+          <span class="progress-label-full" id="progress-label" data-testid="progress-label">0 / 30 completed</span>
+          <span class="progress-label-short" id="progress-label-short" aria-hidden="true">0/30</span>
+          <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="30" aria-valuenow="0" id="progress-bar">
+            <div class="progress-fill" id="progress-fill"></div>
+          </div>
+          <button type="button" class="btn-ghost topbar-reset" id="reset-progress" data-testid="reset-progress">Reset</button>
         </div>
-        <button type="button" class="btn-ghost" id="reset-progress" data-testid="reset-progress">Reset</button>
+
+        <button type="button" class="btn-icon" id="theme-toggle" data-testid="theme-toggle" aria-label="Switch color theme" title="Switch light / dark theme">
+          <span id="theme-icon" aria-hidden="true">☀</span>
+        </button>
+
+        <button type="button" class="btn-drawer-toggle" id="mobile-menu-btn" data-testid="mobile-menu-btn" aria-expanded="false" aria-controls="lesson-sidebar">
+          <span aria-hidden="true">☰</span>
+          <span>Lessons</span>
+          <span class="pill pill-accent" id="mobile-lesson-count">30</span>
+        </button>
       </div>
     </div>
   </header>
 
   <section class="hero">
     <div class="hero-inner">
-      <p class="eyebrow">STATIC BROWSER ACADEMY · ZERO SIGN-IN · ZERO COOKIES</p>
-      <h1>Master the 20% of Kubernetes that solves 80% of production &amp; exam tasks.</h1>
-      <p class="hero-copy">
-        Interactive architecture diagrams, concise field notes, and explained practice quizzes across all five CNCF Kubernetes certifications plus Linux &amp; Vim speed fundamentals. Progress stays strictly in your browser.
-      </p>
-      <div class="hero-actions">
-        <button type="button" class="btn-primary" id="open-scheduling" data-testid="open-scheduling">
-          Start featured lesson: Kubernetes Scheduling →
-        </button>
-        <a class="btn-secondary" href="#hosted-labs">Local CLI labs &amp; roadmap</a>
+      <div class="hero-copy-col">
+        <p class="eyebrow">STATIC BROWSER ACADEMY · ZERO SIGN-IN · ZERO COOKIES</p>
+        <h1>Master the 20% of Kubernetes that solves 80% of production &amp; exam tasks.</h1>
+        <p class="hero-copy">
+          Interactive architecture diagrams, concise field notes, and explained practice quizzes across all five CNCF Kubernetes certifications plus Linux &amp; Vim speed fundamentals. Progress stays strictly in your browser.
+        </p>
+        <div class="hero-actions">
+          <button type="button" class="btn-primary" id="open-scheduling" data-testid="open-scheduling">
+            Start featured lesson: Kubernetes Scheduling →
+          </button>
+          <a class="btn-secondary" href="#hosted-labs">Local CLI labs &amp; roadmap</a>
+        </div>
+      </div>
+      <div class="hero-stats" aria-label="Academy overview">
+        <div class="stat-card">
+          <strong>30</strong>
+          <span>Pareto Lessons</span>
+        </div>
+        <div class="stat-card">
+          <strong>6</strong>
+          <span>CNCF &amp; Linux Tracks</span>
+        </div>
+        <div class="stat-card">
+          <strong>100%</strong>
+          <span>Static &amp; Private</span>
+        </div>
       </div>
     </div>
   </section>
@@ -51,52 +82,83 @@
     <div class="track-tabs" id="track-tabs" role="tablist"></div>
   </nav>
 
+  <div class="drawer-backdrop" id="drawer-backdrop" hidden></div>
+
   <div class="workspace">
-    <aside class="sidebar" aria-label="Lesson list">
+    <aside class="sidebar" id="lesson-sidebar" aria-label="Lesson list">
       <div class="sidebar-head">
-        <h2 id="sidebar-title">All Pareto Lessons</h2>
-        <span class="pill" id="lesson-count-pill">30</span>
+        <div class="sidebar-title-row">
+          <h2 id="sidebar-title">All Pareto Lessons</h2>
+          <span class="pill" id="lesson-count-pill">30</span>
+        </div>
+        <button type="button" class="btn-icon drawer-close" id="drawer-close" aria-label="Close lesson list">✕</button>
       </div>
+
+      <div class="sidebar-search">
+        <label class="sr-only" for="lesson-search">Filter lessons</label>
+        <input
+          type="search"
+          id="lesson-search"
+          data-testid="lesson-search"
+          class="search-input"
+          placeholder="Filter lessons (e.g. RBAC, Pod, Vim)…"
+          autocomplete="off"
+        >
+      </div>
+
       <ul class="lesson-list" id="lesson-list" data-testid="lesson-list"></ul>
+      <p class="empty-search" id="empty-search" hidden>No lessons match that filter.</p>
+
+      <div class="sidebar-mobile-footer">
+        <span class="sidebar-progress-note" id="drawer-progress-label">0 / 30 completed</span>
+        <button type="button" class="btn-ghost" id="drawer-reset-progress">Reset progress</button>
+      </div>
     </aside>
 
     <main id="lesson-stage" class="stage" tabindex="-1">
       <article class="lesson-card" id="lesson-card">
-        <div class="lesson-meta">
-          <span class="badge" id="lesson-track-badge">CKA</span>
-          <span class="badge badge-muted" id="lesson-weight-badge"></span>
-          <span class="badge badge-done" id="lesson-done-badge" hidden>✓ Completed</span>
-        </div>
-        <h2 id="lesson-title" data-testid="lesson-title">Workloads &amp; Scheduling</h2>
-        <p class="lesson-objective" id="lesson-objective"></p>
+        <header class="lesson-header">
+          <div class="lesson-meta">
+            <span class="badge" id="lesson-track-badge">CKA</span>
+            <span class="badge badge-muted" id="lesson-weight-badge"></span>
+            <span class="badge badge-done" id="lesson-done-badge" hidden>✓ Completed</span>
+          </div>
+          <h2 id="lesson-title" data-testid="lesson-title">Workloads &amp; Scheduling</h2>
+          <p class="lesson-objective" id="lesson-objective"></p>
+        </header>
 
         <section class="diagram-box" aria-labelledby="diagram-heading">
           <div class="diagram-head">
-            <div>
+            <div class="diagram-title-wrap">
               <p class="eyebrow">INTERACTIVE ARCHITECTURE DIAGRAM</p>
               <h3 id="diagram-heading"></h3>
             </div>
             <div class="diagram-controls" role="group" aria-label="Diagram step controls">
               <button type="button" class="btn-small" id="diag-prev" data-testid="diag-prev" aria-label="Previous diagram step">← Prev</button>
-              <button type="button" class="btn-small" id="diag-play" data-testid="diag-play">Play</button>
+              <button type="button" class="btn-small btn-play" id="diag-play" data-testid="diag-play">Play</button>
               <button type="button" class="btn-small" id="diag-next" data-testid="diag-next" aria-label="Next diagram step">Next →</button>
             </div>
           </div>
+
           <div class="diagram-svg-wrap" id="diagram-svg" data-testid="diagram-svg"></div>
+
+          <div class="diagram-dots" id="diagram-dots" role="tablist" aria-label="Diagram steps"></div>
+
           <div class="diagram-caption" aria-live="polite">
             <strong id="diagram-step-label" data-testid="diagram-step-label"></strong>
             <p id="diagram-step-detail"></p>
             <p class="kbd-hint">Keyboard: <kbd>←</kbd> / <kbd>→</kbd> step diagram · <kbd>Space</kbd> play/pause · <kbd>1</kbd>–<kbd>4</kbd> answer quiz</p>
+            <p class="touch-hint">Tap any step above or use Prev / Next to trace the pipeline.</p>
           </div>
         </section>
 
         <section class="quiz-box" aria-labelledby="quiz-heading" data-testid="quiz-section">
           <div class="quiz-head">
-            <div>
+            <div class="quiz-title-wrap">
               <p class="eyebrow">CHECK YOUR UNDERSTANDING</p>
               <h3 id="quiz-heading"></h3>
             </div>
-            <span class="pill" id="quiz-counter">1 / 1</span>
+            <span class="pill pill-accent" id="quiz-counter">1 / 1</span>
           </div>
           <p class="quiz-stem" id="quiz-stem"></p>
           <div class="quiz-options" id="quiz-options" data-testid="quiz-options" role="group" aria-label="Answer options"></div>
@@ -124,17 +186,23 @@
           <ul class="labs-list" id="local-labs-list"></ul>
         </section>
 
-        <div class="lesson-pager">
-          <button type="button" class="btn-secondary" id="prev-lesson">← Previous lesson</button>
-          <button type="button" class="btn-secondary" id="next-lesson">Next lesson →</button>
-        </div>
+        <nav class="lesson-pager" aria-label="Lesson navigation">
+          <button type="button" class="pager-btn" id="prev-lesson">
+            <span class="pager-dir">← Previous lesson</span>
+            <strong class="pager-name" id="prev-lesson-name"></strong>
+          </button>
+          <button type="button" class="pager-btn pager-btn-next" id="next-lesson">
+            <span class="pager-dir">Next lesson →</span>
+            <strong class="pager-name" id="next-lesson-name"></strong>
+          </button>
+        </nav>
       </article>
     </main>
   </div>
 
   <section id="hosted-labs" class="hosted-labs" aria-labelledby="hosted-labs-heading">
     <div class="hosted-labs-inner">
-      <div>
+      <div class="hosted-labs-copy">
         <p class="eyebrow">LOCAL CLI TODAY · POSSIBLE HOSTED LABS LATER</p>
         <h2 id="hosted-labs-heading">Want real terminal &amp; cluster exams?</h2>
         <p>
@@ -166,7 +234,7 @@ kubedojo start cka</code></pre>
   <footer class="footer">
     <p>
       Kube Dojo Academy · Static browser practice only · Progress stored locally in <code>localStorage</code> with zero sign-in or personal data ·
-      <a href="https://github.com/Mistral-valaise/kubedojo" target="_blank" rel="noopener noreferrer">MIT Open Source</a>
+      <a href="https://github.com/Mistral-valaise/kubedojo" target="_blank" rel="noopener noreferrer">Apache-2.0 Open Source</a>
     </p>
   </footer>
 
