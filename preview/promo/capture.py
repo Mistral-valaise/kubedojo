@@ -39,7 +39,7 @@ def main() -> None:
             page.screenshot(path=str(OUT / "poster-academy.png"))
 
             # Open featured Kubernetes Scheduling lesson and step through the 6-node architecture diagram
-            page.click("[data-testid=open-scheduling]")
+            page.locator("#lesson-stage").scroll_into_view_if_needed()
             for _ in range(5):
                 page.wait_for_timeout(900)
                 page.click("[data-testid=diag-next]")

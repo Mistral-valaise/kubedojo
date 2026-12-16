@@ -62,7 +62,7 @@
     const icon = el("theme-icon");
     if (icon) icon.textContent = theme === "light" ? "☾" : "☀";
     const metaTheme = document.querySelector('meta[name="theme-color"]');
-    if (metaTheme) metaTheme.setAttribute("content", theme === "light" ? "#f4f7fb" : "#070b14");
+    if (metaTheme) metaTheme.setAttribute("content", theme === "light" ? "#f4f6fb" : "#0b1019");
     try {
       localStorage.setItem(THEME_KEY, theme);
     } catch {}
@@ -86,9 +86,9 @@
 
   applyTheme(state.theme);
 
-  const narrowMedia = window.matchMedia ? window.matchMedia("(max-width: 719px)") : null;
+  const drawerMedia = window.matchMedia("(max-width: 960px)");
   function isCompactDiagram() {
-    return narrowMedia ? narrowMedia.matches : window.innerWidth < 720;
+    return el("diagram-svg").clientWidth < 710;
   }
 
   function prefersReducedMotion() {
@@ -104,6 +104,10 @@
     if (backdrop) backdrop.hidden = !open;
     if (toggleBtn) toggleBtn.setAttribute("aria-expanded", String(open));
     document.body.classList.toggle("drawer-open", open);
+    for (const node of document.querySelectorAll(".topbar, .track-nav, .stage, .hosted-labs, .footer, .skip-link")) {
+      node.inert = open;
+    }
+    if (!open && drawerMedia.matches) toggleBtn.focus();
     if (open) {
       const closeBtn = el("drawer-close");
       if (closeBtn) closeBtn.focus();
@@ -169,6 +173,8 @@
       btn.textContent = tab.label;
       btn.onclick = () => {
         state.trackFilter = tab.id;
+        state.searchQuery = "";
+        el("lesson-search").value = "";
         const list = filteredLessons();
         if (list.length && !list.some((l) => l.id === state.currentLessonId)) {
           selectLesson(list[0].id);
@@ -191,7 +197,7 @@
     if (mobileCount) mobileCount.textContent = String(list.length);
 
     const activeTrack = DATA.tracks.find((t) => t.id === state.trackFilter);
-    el("sidebar-title").textContent = activeTrack ? activeTrack.title : "All Pareto Lessons";
+    el("sidebar-title").textContent = activeTrack ? activeTrack.title : "All lessons";
     const emptyEl = el("empty-search");
     if (emptyEl) emptyEl.hidden = list.length > 0;
 
@@ -221,10 +227,9 @@
       btn.append(left, right);
       btn.onclick = () => {
         selectLesson(lesson.id);
-        if (state.drawerOpen) {
-          setDrawerOpen(false);
-          el("lesson-stage").scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
-        }
+        if (state.drawerOpen) setDrawerOpen(false);
+        el("lesson-stage").focus({ preventScroll: true });
+        el("lesson-stage").scrollIntoView({ block: "start" });
       };
       li.append(btn);
       ul.append(li);
@@ -783,16 +788,6 @@
     });
   }
 
-  el("open-scheduling").onclick = () => {
-    state.trackFilter = "all";
-    state.searchQuery = "";
-    if (searchInput) searchInput.value = "";
-    selectLesson("cka/workloads-scheduling");
-    const stage = el("lesson-stage");
-    stage.focus();
-    stage.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
-  };
-
   el("prev-lesson").onclick = () => {
     const list = filteredLessons();
     const activeList = list.length ? list : DATA.lessons;
@@ -814,12 +809,13 @@
     }
   };
 
-  if (narrowMedia && narrowMedia.addEventListener) {
-    narrowMedia.addEventListener("change", () => {
-      renderDiagram(currentLesson());
-      if (!narrowMedia.matches && state.drawerOpen) setDrawerOpen(false);
-    });
-  }
+  drawerMedia.addEventListener("change", () => {
+    if (!drawerMedia.matches && state.drawerOpen) setDrawerOpen(false);
+  });
+  new ResizeObserver(() => {
+    const vertical = el("diagram-svg").querySelector(".diag-vertical");
+    if (Boolean(vertical) !== isCompactDiagram()) renderDiagram(currentLesson());
+  }).observe(el("diagram-svg"));
 
   // Global keyboard shortcuts (AC-02)
   document.addEventListener("keydown", (ev) => {
@@ -827,6 +823,7 @@
       setDrawerOpen(false);
       return;
     }
+    if (state.drawerOpen || ev.ctrlKey || ev.metaKey || ev.altKey) return;
     if (ev.target && ["INPUT", "TEXTAREA", "SELECT"].includes(ev.target.tagName)) return;
     if (ev.key === "ArrowRight") {
       ev.preventDefault();
