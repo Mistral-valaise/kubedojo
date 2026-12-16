@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
-  <meta name="theme-color" content="#070b14">
+  <meta name="theme-color" content="#0b1019">
   <title>Kube Dojo Academy · Pareto Kubernetes &amp; Linux Practice</title>
   <link rel="stylesheet" href="style.css">
   <script defer src="academy-data.js"></script>
@@ -16,10 +16,10 @@
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand">
-        <span class="brand-mark" aria-hidden="true">⬡</span>
+        <span class="brand-mark" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M16 2 29 9v14l-13 7L3 23V9zM3 9l13 7 13-7M16 16v14M10 6l13 7v7"/></svg></span>
         <div class="brand-text">
-          <strong><span class="brand-full">Kube Dojo Academy</span><span class="brand-short" aria-hidden="true">KubeDojo</span></strong>
-          <small class="brand-sub">30 Pareto lessons · KCNA · KCSA · CKA · CKAD · CKS · Linux/Vim</small>
+          <strong><span class="brand-full">Kube Dojo Academy</span><span class="brand-short" >KubeDojo</span></strong>
+          <small class="brand-sub">30 lessons across 6 tracks · Progress saved on this device</small>
         </div>
       </div>
 
@@ -46,38 +46,6 @@
     </div>
   </header>
 
-  <section class="hero">
-    <div class="hero-inner">
-      <div class="hero-copy-col">
-        <p class="eyebrow">STATIC BROWSER ACADEMY · ZERO SIGN-IN · ZERO COOKIES</p>
-        <h1>Master the 20% of Kubernetes that solves 80% of production &amp; exam tasks.</h1>
-        <p class="hero-copy">
-          Interactive architecture diagrams, concise field notes, and explained practice quizzes across all five CNCF Kubernetes certifications plus Linux &amp; Vim speed fundamentals. Progress stays strictly in your browser.
-        </p>
-        <div class="hero-actions">
-          <button type="button" class="btn-primary" id="open-scheduling" data-testid="open-scheduling">
-            Start featured lesson: Kubernetes Scheduling →
-          </button>
-          <a class="btn-secondary" href="#hosted-labs">Local CLI labs &amp; roadmap</a>
-        </div>
-      </div>
-      <div class="hero-stats" aria-label="Academy overview">
-        <div class="stat-card">
-          <strong>30</strong>
-          <span>Pareto Lessons</span>
-        </div>
-        <div class="stat-card">
-          <strong>6</strong>
-          <span>CNCF &amp; Linux Tracks</span>
-        </div>
-        <div class="stat-card">
-          <strong>100%</strong>
-          <span>Static &amp; Private</span>
-        </div>
-      </div>
-    </div>
-  </section>
-
   <nav class="track-nav" aria-label="Certification tracks">
     <div class="track-tabs" id="track-tabs" role="tablist"></div>
   </nav>
@@ -88,7 +56,7 @@
     <aside class="sidebar" id="lesson-sidebar" aria-label="Lesson list">
       <div class="sidebar-head">
         <div class="sidebar-title-row">
-          <h2 id="sidebar-title">All Pareto Lessons</h2>
+          <h2 id="sidebar-title">All lessons</h2>
           <span class="pill" id="lesson-count-pill">30</span>
         </div>
         <button type="button" class="btn-icon drawer-close" id="drawer-close" aria-label="Close lesson list">✕</button>
@@ -123,14 +91,19 @@
             <span class="badge badge-muted" id="lesson-weight-badge"></span>
             <span class="badge badge-done" id="lesson-done-badge" hidden>✓ Completed</span>
           </div>
-          <h2 id="lesson-title" data-testid="lesson-title">Workloads &amp; Scheduling</h2>
+          <h1 id="lesson-title" data-testid="lesson-title">Workloads &amp; Scheduling</h1>
           <p class="lesson-objective" id="lesson-objective"></p>
+          <nav class="jumps" aria-label="In this lesson">
+            <a href="#quiz-heading">Practice quiz ↓</a>
+            <a href="#lesson-sections">Field notes ↓</a>
+            <a href="#hosted-labs">CLI labs ↓</a>
+          </nav>
         </header>
 
         <section class="diagram-box" aria-labelledby="diagram-heading">
           <div class="diagram-head">
             <div class="diagram-title-wrap">
-              <p class="eyebrow">INTERACTIVE ARCHITECTURE DIAGRAM</p>
+              <p class="eyebrow">Step by step</p>
               <h3 id="diagram-heading"></h3>
             </div>
             <div class="diagram-controls" role="group" aria-label="Diagram step controls">
@@ -173,7 +146,7 @@
         </section>
 
         <section class="notes-box" aria-label="Pareto lesson field notes">
-          <p class="eyebrow">PARETO FIELD NOTES (20% THAT SOLVES 80%)</p>
+          <p class="eyebrow">Field notes</p>
           <div id="lesson-sections" class="lesson-sections"></div>
         </section>
 
