@@ -50,8 +50,8 @@ jobs:
           python3 preview/build.py
           python3 -m unittest preview/test_academy.py -v
           node --test tools/academy-release/academy-release.test.mjs
-      - name: Plan Academy release version (dry-run)
-        if: github.event_name != 'pull_request'
+      - name: Plan Academy release version
+        if: github.ref == 'refs/heads/main'
         run: node tools/academy-release/academy-release.mjs plan
 
   build-and-publish:
@@ -142,15 +142,37 @@ jobs:
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
           create-storage-record: false
+      - name: Select a release after verifying the signed image
+        id: release
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" == refs/tags/academy-v* ]]; then
+            [[ "$GITHUB_REF_NAME" =~ ^academy-v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            echo "release=true" >> "$GITHUB_OUTPUT"
+            echo "tag=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+          else
+            # Recompute after checkout in this serialized publisher. A previous
+            # run may have created a tag while this push waited in the queue.
+            node tools/academy-release/academy-release.mjs plan
+          fi
       - name: Promote academy tag, verify anonymous pull, push OCI chart, and create GitHub Release
-        if: startsWith(github.ref, 'refs/tags/academy-v')
+        if: steps.release.outputs.release == 'true'
         env:
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
           DIGEST: ${{ steps.build.outputs.digest }}
           GH_TOKEN: ${{ github.token }}
           TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          version="${GITHUB_REF_NAME#academy-v}"
+          [[ "$RELEASE_TAG" =~ ^academy-v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          version="${RELEASE_TAG#academy-v}"
+          if git show-ref --verify --quiet "refs/tags/$RELEASE_TAG"; then
+            test "$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")" = "$GITHUB_SHA"
+          else
+            test "$GITHUB_REF" = refs/heads/main
+            test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+          fi
           docker buildx imagetools create --tag "$IMAGE:$version" --tag "$IMAGE:latest" "$IMAGE@$DIGEST"
           docker logout ghcr.io || true
           DOCKER_CONFIG="$(mktemp -d)" docker pull "$IMAGE@$DIGEST"
@@ -165,9 +187,9 @@ jobs:
           helm push "$RUNNER_TEMP/assets/kubedojo-academy-"*.tgz "oci://ghcr.io/${owner}/charts"
 
           notes="## Kube Dojo Academy $version\n\n- **Image Digest:** \`$IMAGE@$DIGEST\`\n- **OCI Chart:** \`oci://ghcr.io/${owner}/charts/kubedojo-academy --version $version\`\n- Static-only build (30 Pareto lessons, zero terminal/API/cluster access)."
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release edit "$GITHUB_REF_NAME" --title "Kube Dojo Academy $version" --notes "$(printf '%b' "$notes")"
-            gh release upload "$GITHUB_REF_NAME" "$RUNNER_TEMP"/assets/* --clobber
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release edit "$RELEASE_TAG" --title "Kube Dojo Academy $version" --notes "$(printf '%b' "$notes")"
+            gh release upload "$RELEASE_TAG" "$RUNNER_TEMP"/assets/* --clobber
           else
-            gh release create "$GITHUB_REF_NAME" --verify-tag --title "Kube Dojo Academy $version" --notes "$(printf '%b' "$notes")" "$RUNNER_TEMP"/assets/*
+            gh release create "$RELEASE_TAG" --latest=false --target "$GITHUB_SHA" --title "Kube Dojo Academy $version" --notes "$(printf '%b' "$notes")" "$RUNNER_TEMP"/assets/*
           fi
