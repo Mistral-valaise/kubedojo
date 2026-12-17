@@ -14,10 +14,10 @@ import (
 	"time"
 )
 
-//go:embed public
+//go:embed all:public
 var embeddedPublic embed.FS
 
-const cspHeader = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+const cspHeader = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
 func main() {
 	healthcheck := flag.Bool("healthcheck", false, "probe local /healthz and exit")
@@ -71,6 +71,14 @@ func main() {
 			return
 		}
 
+		// Client routes are local to the Academy. Never rewrite unknown
+		// service endpoints or missing assets to the HTML shell.
+		if strings.HasPrefix(r.URL.Path, "/t/") || r.URL.Path == "/settings" || r.URL.Path == "/on-call" {
+			r.URL.Path = "/"
+		}
+		if r.URL.Path == "/" {
+			h.Set("Cache-Control", "no-cache")
+		}
 		fileServer.ServeHTTP(w, r)
 	})
 

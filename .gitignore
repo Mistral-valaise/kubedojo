@@ -37,3 +37,6 @@ hosted-report.txt
 preview/promo/out/
 __pycache__/
 *.pyc
+/web/src/academy/catalog.generated.json
+/preview/public/*
+!/preview/public/.gitkeep

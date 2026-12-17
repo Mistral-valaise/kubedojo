@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { BookOpen, CheckCircle2, ChevronRight, Circle, CircleDot, Clock, Info, Play, Search, Sparkles, Timer, Trophy, X } from "lucide-react";
 import { api, type Domain, type Progress, type QuestionMeta, type Track } from "../api";
@@ -47,10 +47,20 @@ export function filterQuestions(
 
 export function TrackPage() {
   const { track: id = "" } = useParams();
-  const [searchParams, setSearchParams] = useSearchParams();
+
   const track = useLoad(() => api.track(id), [id]);
   const progress = useLoad(() => api.progress(id), [id]);
 
+  if (track.error) return <Page docs={null}><LoadError message={track.error} onRetry={() => void track.reload()} /></Page>;
+  if (!track.data) return <Page docs={null}><TrackSkeleton /></Page>;
+  return <TrackView tr={track.data} pr={progress.data} error={progress.error} retry={progress.reload} />;
+}
+
+export function TrackView({ tr, pr, error, retry, actions, children }: {
+  tr: Track; pr: Progress | null; error?: string | null; retry?: () => void;
+  actions?: ReactNode; children?: ReactNode;
+}) {
+  const [searchParams, setSearchParams] = useSearchParams();
   const rawStatus = searchParams.get("status") as StatusFilter | null;
   const rawDifficulty = searchParams.get("difficulty") as DifficultyFilter | null;
   const filter: TrackFilter = {
@@ -71,7 +81,7 @@ export function TrackPage() {
   };
   const clearFilters = () => setSearchParams(new URLSearchParams(), { replace: true });
 
-  const allQuestions = track.data?.questions ?? [];
+  const allQuestions = tr.questions ?? [];
   const allTags = useMemo(() => {
     const set = new Set<string>();
     for (const q of allQuestions) {
@@ -84,13 +94,11 @@ export function TrackPage() {
 
   const isFiltered = filter.query.trim() !== "" || filter.status !== "all" || filter.difficulty !== "all" || filter.tag !== "";
   const filtered = useMemo(
-    () => (track.data ? filterQuestions(allQuestions, track.data.domains, progress.data, filter) : []),
-    [track.data, allQuestions, progress.data, filter.query, filter.status, filter.difficulty, filter.tag],
+    () => (tr ? filterQuestions(allQuestions, tr.domains, pr, filter) : []),
+    [tr, allQuestions, pr, filter.query, filter.status, filter.difficulty, filter.tag],
   );
 
-  if (track.error) return <Page docs={null}><LoadError message={track.error} onRetry={() => void track.reload()} /></Page>;
-  if (!track.data) return <Page docs={null}><TrackSkeleton /></Page>;
-  const tr = track.data, pr = progress.data, w = words(tr);
+  const w = words(tr);
   const visibleDomains = isFiltered
     ? tr.domains.filter((d) => filtered.some((q) => q.domain === d.id))
     : tr.domains;
@@ -100,13 +108,13 @@ export function TrackPage() {
       <div className="mb-8 flex flex-wrap items-center gap-x-6 gap-y-5">
         <Ring value={pr?.readiness ?? 0} tone={pr && pr.readiness >= tr.exam.passPercent ? "ok" : "accent"}>
           <span className="text-2xl font-bold tabular-nums">{pr ? `${Math.round(pr.readiness)}%` : "–"}</span>
-          <span className="text-xs tracking-wider text-muted uppercase">{t("ready")}</span>
+          <span className="text-xs tracking-wider text-muted uppercase">{actions ? "done" : t("ready")}</span>
         </Ring>
         <div className="min-w-0 flex-1 basis-64">
           <h1 className="text-3xl font-bold tracking-tight">{tr.title}</h1>
           <p className="mt-1.5 max-w-2xl text-base text-muted">{tr.description}</p>
-          <p className="mt-2 max-w-2xl text-sm text-muted">{w.readinessNote(tr.exam.passPercent)}</p>
-          {w.kindNote && (
+          <p className="mt-2 max-w-2xl text-sm text-muted">{actions ? "Progress includes lessons and solved exercises on this device." : w.readinessNote(tr.exam.passPercent)}</p>
+          {!actions && w.kindNote && (
             <p className="mt-3 flex max-w-2xl items-start gap-2 rounded-xl border bg-panel2 px-3.5 py-2.5 text-sm text-muted">
               <Info className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden /><span>{w.kindNote}</span>
             </p>
@@ -114,15 +122,15 @@ export function TrackPage() {
         </div>
       </div>
 
-      {progress.error && (
-        <ErrorNote className="mb-5" onRetry={() => void progress.reload()}>
-          {t("Your progress could not be loaded, so nothing here shows what you have solved.")} <span className="font-mono text-xs break-words">{progress.error}</span>
+      {error && (
+        <ErrorNote className="mb-5" onRetry={retry}>
+          {t("Your progress could not be loaded, so nothing here shows what you have solved.")} <span className="font-mono text-xs break-words">{error}</span>
         </ErrorNote>
       )}
 
       <div className="mb-10 grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <Recommendations track={tr} progress={pr} failed={!!progress.error} />
-        <ExamCard track={tr} progress={pr} />
+        {actions ?? <><Recommendations track={tr} progress={pr} failed={!!error} />
+        <ExamCard track={tr} progress={pr} /></>}
       </div>
 
       <SectionLabel as="h2" className="mb-4">{t("Domains")}</SectionLabel>
@@ -217,6 +225,7 @@ export function TrackPage() {
           ))}
         </div>
       )}
+      {children}
     </Page>
   );
 }

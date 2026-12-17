@@ -11,6 +11,7 @@ const SEMVER_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 
 const ACADEMY_PREFIXES = [
   "preview/",
+  "web/",
   "content/",
   "deploy/helm/kubedojo-academy/",
   "tools/academy-release/",

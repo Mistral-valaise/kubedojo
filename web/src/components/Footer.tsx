@@ -13,7 +13,9 @@ import { cx } from "./ui/cx";
  * as it can. On a phone it leaves out the source, so that the line fits.
  */
 export function Footer({ compact = false }: { compact?: boolean }) {
-  const config = useConfig();
+  const academy = import.meta.env.MODE === "academy";
+  const config = useConfig(!academy);
+  const label = academy ? "kubedojo Academy" : versionLabel(config?.version);
   const source = (
     <a href={project.repository} target="_blank" rel="noopener noreferrer"
       className={cx(compact ? "max-sm:hidden inline-flex h-full items-center" : "py-2.5", "hover:text-text")}>
@@ -29,7 +31,7 @@ export function Footer({ compact = false }: { compact?: boolean }) {
   if (compact) {
     return (
       <footer className="flex h-8 shrink-0 items-center gap-x-5 border-t bg-panel px-4 text-xs text-muted">
-        <span className="whitespace-nowrap">{versionLabel(config?.version)}</span>
+        <span className="whitespace-nowrap">{label}</span>
         {source}
         {author}
       </footer>
@@ -38,7 +40,7 @@ export function Footer({ compact = false }: { compact?: boolean }) {
   return (
     <footer className="border-t">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 px-5 py-3 text-sm text-muted sm:px-6">
-        <span>{versionLabel(config?.version)}</span>
+        <span>{label}</span>
         {source}
         {author}
       </div>

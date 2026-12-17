@@ -11,9 +11,10 @@ import { Badge, Bar, Card, SectionLabel, cx } from "./ui";
  * whatever the learner has done so far. Renders nothing when the content has
  * no path.
  */
-export function PathSection({ path, tracks, progress, className }: {
-  path: Path | null; tracks: Track[]; progress?: Record<string, Progress> | null; className?: string;
+export function PathSection({ path, tracks, progress, className, shortPassed }: {
+  shortPassed?: string[]; path: Path | null; tracks: Track[]; progress?: Record<string, Progress> | null; className?: string;
 }) {
+  const academy = !!shortPassed;
   const steps = (path?.steps ?? []).flatMap((s) => {
     const track = tracks.find((x) => x.id === s.track);
     return track ? [{ ...s, track }] : [];
@@ -22,7 +23,7 @@ export function PathSection({ path, tracks, progress, className }: {
 
   // Only required steps count: a foundation prepares for the goal, it is not part of it.
   const required = steps.filter((s) => s.role === "required");
-  const passed = required.filter((s) => assessmentPassed(s.track, progress?.[s.track.id])).length;
+  const passed = required.filter((s) => shortPassed?.includes(s.track.id) ?? assessmentPassed(s.track, progress?.[s.track.id])).length;
 
   return (
     <Card padded className={className}>
@@ -32,18 +33,21 @@ export function PathSection({ path, tracks, progress, className }: {
           <h2 id="path-title" className="text-lg font-semibold tracking-tight">{path.title}</h2>
           {required.length > 0 && (
             // What counts differs by track (mock exam, exam simulation), so the visible text names none.
-            <p className="text-label text-muted" title={t("Full mock exams and exam simulations. A quick round does not count.")}>
+            <p className="text-label text-muted" title={academy ? "Short exams passed in this browser" : t("Full mock exams and exam simulations. A quick round does not count.")}>
               {t("{n} of {m} passed", { n: passed, m: required.length })}
-              <span className="sr-only"> ({t("full mock exams and exam simulations")})</span>
+              <span className="sr-only"> ({academy ? "Academy short exams" : t("full mock exams and exam simulations")})</span>
             </p>
           )}
         </div>
         {path.summary && <p className="mt-1 text-label leading-relaxed text-muted">{path.summary}</p>}
 
+        {path.id === "kubestronaut" && <p className="mt-2 text-xs leading-relaxed text-muted">
+          Path as of December 2026. CNCF adds CKNE on 15 February 2027. Linux is preparation.
+        </p>}
         <ol className="mt-4 flex flex-col">
           {steps.map((s) => {
             const w = words(s.track), pr = progress?.[s.track.id];
-            const ready = Math.round(pr?.readiness ?? 0), done = assessmentPassed(s.track, pr);
+            const ready = Math.round(pr?.readiness ?? 0), done = shortPassed?.includes(s.track.id) ?? assessmentPassed(s.track, pr);
             const reached = !!pr && pr.readiness >= s.track.exam.passPercent;
             const label = s.role === "foundation" ? t("Foundation") : w.kindLabel;
             const name = [s.track.short, s.track.title, label, t("{n}% ready", { n: ready }), done && w.assessmentPassed].filter(Boolean).join(", ");

@@ -6,6 +6,7 @@ on:
   pull_request:
     paths:
       - preview/**
+      - web/**
       - content/**
       - deploy/helm/kubedojo-academy/**
       - tools/academy-release/**
@@ -14,6 +15,7 @@ on:
     branches: [main]
     paths:
       - preview/**
+      - web/**
       - content/**
       - deploy/helm/kubedojo-academy/**
       - tools/academy-release/**
@@ -29,6 +31,8 @@ concurrency:
 
 jobs:
   verify:
+    outputs:
+      digest: ${{ steps.bundle.outputs.digest }}
     name: Verify Academy bundle, isolation, and Helm chart
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -47,9 +51,15 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/academy"
           source "$RUNNER_TEMP/academy/bin/activate"
           python3 -m pip install PyYAML==6.0.3
+          npm ci --prefix web
+          npm run typecheck --prefix web
+          npm test --prefix web
           python3 preview/build.py
           python3 -m unittest preview/test_academy.py -v
           node --test tools/academy-release/academy-release.test.mjs
+      - name: Record the verified bundle
+        id: bundle
+        run: echo "digest=$(find preview/public -type f ! -name .gitkeep -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - name: Plan Academy release version
         if: github.ref == 'refs/heads/main'
         run: node tools/academy-release/academy-release.mjs plan
@@ -77,6 +87,18 @@ jobs:
       - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4
         with:
           version: v3.18.6
+      - name: Reproduce the verified bundle before packaging
+        env:
+          EXPECTED: ${{ needs.verify.outputs.digest }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/academy"
+          source "$RUNNER_TEMP/academy/bin/activate"
+          python3 -m pip install PyYAML==6.0.3
+          npm ci --prefix web
+          npm run typecheck --prefix web
+          npm test --prefix web
+          python3 preview/build.py
+          test "$(find preview/public -type f ! -name .gitkeep -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)" = "$EXPECTED"
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
@@ -112,6 +134,8 @@ jobs:
             sleep 0.2
           done
           curl -fsS http://127.0.0.1:18089/ | grep -q "Kube Dojo Academy"
+          curl -fsS http://127.0.0.1:18089/on-call | grep -q "Kube Dojo Academy"
+          curl -fsS http://127.0.0.1:18089/t/cka | grep -q "Kube Dojo Academy"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18089/api)" = "404"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18089/terminal)" = "404"
       - name: Scan digest with Trivy
@@ -186,7 +210,7 @@ jobs:
           echo "$TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           helm push "$RUNNER_TEMP/assets/kubedojo-academy-"*.tgz "oci://ghcr.io/${owner}/charts"
 
-          notes="## Kube Dojo Academy $version\n\n- **Image Digest:** \`$IMAGE@$DIGEST\`\n- **OCI Chart:** \`oci://ghcr.io/${owner}/charts/kubedojo-academy --version $version\`\n- Static-only build (30 Pareto lessons, zero terminal/API/cluster access)."
+          notes="## Kube Dojo Academy $version\n\n- **Image Digest:** \`$IMAGE@$DIGEST\`\n- **OCI Chart:** \`oci://ghcr.io/${owner}/charts/kubedojo-academy --version $version\`\n- Static-only build (36 lessons, browser simulations and On Call, zero server shell or cluster access)."
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release edit "$RELEASE_TAG" --title "Kube Dojo Academy $version" --notes "$(printf '%b' "$notes")"
             gh release upload "$RELEASE_TAG" "$RUNNER_TEMP"/assets/* --clobber

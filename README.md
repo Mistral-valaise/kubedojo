@@ -17,7 +17,7 @@ your skills sharp, or to prepare for the five exams on the road to Kubestronaut 
 
 [**Try Kube Dojo Academy Live (kubedojo.mistraln.de)**](https://kubedojo.mistraln.de) · [Quick start](#quick-start) · [What you can do](#what-you-can-do) · [How it works](#how-it-works) · [Run it for your team](#run-it-for-your-team) · [Contribute](#contributing)
 
-<a href="docs/media/kubedojo-academy-promo.mp4"><img src="docs/images/hero-banner.jpg" alt="KubeDojo and Academy — Real kind Clusters, 212 Verified Tasks and 30 Interactive Lessons" width="840"></a>
+<a href="docs/media/kubedojo-academy-promo.mp4"><img src="docs/images/hero-banner.jpg" alt="KubeDojo and Academy — Real kind Clusters, 212 Verified Tasks, 36 Interactive Lessons, Browser Labs and On Call" width="840"></a>
 
 ![Solving a question in kubedojo: task on the left, terminal on the right, per-check feedback](docs/images/practice.gif)
 

@@ -6,7 +6,7 @@ ARG TARGETARCH
 WORKDIR /src
 COPY preview/server.go ./server.go
 COPY preview/public/ ./public/
-RUN CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} \
+RUN test -s public/index.html && CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} \
     go build -trimpath -ldflags="-s -w" -o /academy ./server.go
 
 FROM scratch

@@ -5,9 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "build:academy": "vite build --mode academy --config vite.academy.config.ts",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:academy": "node academy-smoke.mjs",
     "test:e2e": "playwright test"
   },
   "dependencies": {

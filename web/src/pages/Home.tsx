@@ -48,9 +48,7 @@ export function Home() {
       <div className="flex flex-col gap-10 sm:gap-14">
         <section className={(hasPath || pathPending) ? "grid items-center gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-10" : undefined}>
           <div className="flex min-w-0 flex-col gap-5 sm:py-4">
-            <h1 className="text-display font-bold tracking-tight">
-              {t("Get good at Linux and Kubernetes by doing,")} <span className="text-accent">{t("not by reading.")}</span>
-            </h1>
+            <Headline />
             <p className="max-w-[56ch] text-base text-muted sm:text-lg sm:leading-[1.65]">
               {t("Real terminals, real clusters and tasks graded on the spot. Learn a topic in minutes, practise it, then prove it against the clock.")}
             </p>
@@ -203,11 +201,11 @@ export function TrackCard({ track, progress }: { track: Track; progress?: Progre
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-label text-muted">
         <span>{plural(track.domains.length, "{n} domain", "{n} domains")}</span>
         <span>{w.questions(count)}</span>
-        <span>{w.duration(track.exam.durationMinutes)}</span>
+        <span>{import.meta.env.MODE === "academy" ? track.exam.durationMinutes + " min short exam" : w.duration(track.exam.durationMinutes)}</span>
       </div>
       <div className="mt-auto flex flex-col gap-2 pt-1">
         <div className="flex justify-between text-label">
-          <span className="text-muted">{w.readiness}</span>
+          <span className="text-muted">{import.meta.env.MODE === "academy" ? "Course progress" : w.readiness}</span>
           <span className="font-medium tabular-nums">{progress ? `${Math.round(progress.readiness)}%` : "–"}</span>
         </div>
         <Bar value={progress?.readiness ?? 0} tone={progress && progress.readiness >= track.exam.passPercent ? "ok" : "accent"} />
@@ -274,5 +272,13 @@ function SessionRow({ session: s, track, onChange }: { session: Session; track?:
       {s.mode === "practice" && <ButtonLink to={practiceTarget(s.track, track)}>{t("Continue")}</ButtonLink>}
       <Button variant="ghost" loading={ending} icon={<Trash2 className="size-4" aria-hidden />} onClick={end}>{t("End")}</Button>
     </div>
+  );
+}
+
+export function Headline() {
+  return (
+    <h1 className="text-display font-bold tracking-tight">
+      {t("Get good at Linux and Kubernetes by doing,")} <span className="text-accent">{t("not by reading.")}</span>
+    </h1>
   );
 }

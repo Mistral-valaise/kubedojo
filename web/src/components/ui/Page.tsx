@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import { Settings } from "lucide-react";
+import { Settings, Siren } from "lucide-react";
 import type { Link as DocsLink } from "../../api";
 import { t } from "../../i18n";
 import { Footer } from "../Footer";
@@ -44,6 +44,12 @@ export function Page({ children, crumbs, docs = { title: t("Kubernetes docs"), u
               <a href={docs.url} target="_blank" rel="noopener noreferrer" className="hidden px-3 py-2.5 text-sm text-muted hover:text-text sm:block">
                 {docs.title}
               </a>
+            )}
+            {import.meta.env.MODE === "academy" && (
+              <Link to="/on-call" aria-label="On Call" title="On Call"
+                className="inline-flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-lg px-2.5 text-sm text-muted transition hover:bg-panel2 hover:text-text">
+                <Siren className="size-4.5 text-accent" aria-hidden /><span className="hidden sm:inline">On Call</span>
+              </Link>
             )}
             {/* On a phone the icon alone: its name is the label. */}
             <Link to="/settings" aria-label={t("Settings")} title={t("Settings")}

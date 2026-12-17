@@ -3,19 +3,19 @@
 Make the six tracks consistent between the local app and the static Academy. Keep real clusters and the optional AI assistant local. Browser commands must only affect simulated state.
 
 ### P0 · Foundation
-- [ ] Share the brand, header, footer (Created by Mistral N), course navigation and themes.
-- [ ] Prove state-based grading in Pod stays Pending including alternate order, reset and selector guard.
-- [ ] Keep hosting static and verify release and rollback procedures.
+- [x] Share the brand, header, footer (Created by Mistral N), course navigation and themes.
+- [x] Prove state-based grading in Pod stays Pending including alternate order, reset and selector guard.
+- [x] Keep hosting static and verify release and rollback procedures.
 
 ### P1 · Course experience
-- [ ] Cover all 36 domains with explanations, interactive diagrams and checks for understanding.
-- [ ] Offer 36 browser labs and 84 theory questions, with additional local labs in a collapsible section.
-- [ ] Provide terminal history, completion, dynamic feedback, and an offline assistant.
-- [ ] Preserve browser progress, run six timed short exams and explain results by topic.
+- [x] Cover all 36 domains with explanations, interactive diagrams and checks for understanding.
+- [x] Offer 36 browser labs and 84 theory questions, with additional local labs in a collapsible section.
+- [x] Provide terminal history, completion, dynamic feedback, and an offline assistant.
+- [x] Preserve browser progress, run six timed short exams and explain results by topic.
 
 ### P2 · Verification and delivery
-- [ ] Test solution paths, regression cases, accessibility, mobile and desktop, both themes, and server isolation.
-- [ ] Verify image build, chart, CLI and Academy release workflows.
+- [x] Test solution paths, regression cases, accessibility, mobile and desktop, both themes, and server isolation.
+- [x] Verify image build, chart, CLI and Academy release workflows.
 - [ ] Publish releases and check the public Academy, project page and local app.
 
 ## Acceptance criteria
@@ -37,11 +37,11 @@ Verify the static image in isolation, record the previous deployed digest for ro
 
 ### Parallel ownership and handoff
 - [x] Coordinator · create issue #99 and publish feat/academy-parity with plan.
-- [ ] UI · web/src/academy/main.tsx + shared pages. Confirm shared course navigation and progress migration.
-- [ ] Curriculum · web/src/learning. Check diagrams, text alternatives and concept quizzes for 36 topics.
-- [ ] Simulation · web/src/academy/sim. Verify 10 Linux, 10 CKA, 8 CKAD and 8 CKS scenarios.
-- [ ] Workspace · web/src/academy/work. Check practice, timer, reload, report and reset.
-- [ ] Game · web/src/academy/game. Add anonymous On Call shift with optional nickname and local best score.
-- [ ] Game · animate service dependencies, incident logs, restart, scale, rollback and failover.
-- [ ] Game · verify budget depletion, recovery, postmortem, replay, keyboard and touch layouts.
-- [ ] Release · preview and CI. Check static bundle and publish after integration checks.
+- [x] UI · web/src/academy/main.tsx + shared pages. Confirm shared course navigation and progress migration.
+- [x] Curriculum · web/src/learning. Check diagrams, text alternatives and concept quizzes for 36 topics.
+- [x] Simulation · web/src/academy/sim. Verify 10 Linux, 10 CKA, 8 CKAD and 8 CKS scenarios.
+- [x] Workspace · web/src/academy/work. Check practice, timer, reload, report and reset.
+- [x] Game · web/src/academy/game. Add anonymous On Call shift with optional nickname and local best score.
+- [x] Game · animate service dependencies, incident logs, restart, scale, rollback and failover.
+- [x] Game · verify budget depletion, recovery, postmortem, replay, keyboard and touch layouts.
+- [x] Release · preview and CI. Check static bundle and publish after integration checks.
