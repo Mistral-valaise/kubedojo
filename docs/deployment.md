@@ -18,8 +18,8 @@ What the chart needs from a cluster:
 
 - **Privileged Pods** with a `hostPath` (`/lib/modules`, read-only) in kubedojo's Namespace.
 - **cgroup v2** on the nodes, or a sandbox's limits do not cover its clusters.
-- **A CNI that enforces NetworkPolicies.** The Docker daemon of a sandbox has no authentication.
-- **amd64 nodes** for the published sandbox host image.
+- **A CNI that enforces NetworkPolicies.** Sandbox Docker endpoints require mutual TLS; policies additionally restrict reachability and sandbox egress.
+- **amd64 or arm64 nodes** for the published multi-architecture sandbox images.
 - **A default StorageClass** with `ReadWriteOnce` volumes, for the history and the image cache.
 - Raised inotify limits on the nodes (see *Sizing*).
 
@@ -29,21 +29,25 @@ of it had been run on a cluster by this project's CI. Since then, tested on k3s:
 sandboxes with clusters, the ingress with long-lived terminals, the NetworkPolicy, limits that cover
 the clusters, cleanup of sandbox Pods, backup, upgrade, rollback and uninstall. New: the preflight,
 the bounds on CPU and disk, the schema, the evaluation stack's settings, and the published chart.
-Still untested: OIDC against a real provider, TLS, and anything but k3s.
+Still untested: OIDC against a real provider, public ingress TLS, a full exam soak and measured
+capacity on bare-metal/VM hosts, and distributions other than k3s. Sandbox mTLS is covered by the
+automated tests; it is separate from the learner-facing HTTPS certificate.
 
 ## Architecture
 
 ```text
 Ingress ─▶ kubedojo server Pod (optional oauth2-proxy sidecar)
-              │  creates / deletes            │ Docker API (TCP 2375, NetworkPolicy)
+              │  creates / deletes            │ Docker API (TCP 2376, mutual TLS + NetworkPolicy)
               ▼                               ▼
         Kubernetes API              sandbox Pod per session: Docker-in-Docker
                                       └─ terminal container + kind clusters
 ```
 
 - The **server** is one Pod with a small PVC (SQLite: sessions, history). It runs as non-root with a
-  read-only root filesystem. Its ServiceAccount may create, get, list and delete Pods in its own
-  Namespace and read its own Deployment — nothing else. That is still a lot: whoever can create
+  read-only root filesystem. Its ServiceAccount may create, get, list and delete Pods and Secrets in
+  its own Namespace, and read its own Deployment. Secrets hold the sandbox CA and per-session TLS
+  material; this permission covers all Secrets in the Namespace, so use a dedicated Namespace.
+  That is still a lot: whoever can create
   Pods in a Namespace that admits privileged ones is root on its nodes.
 - Each session gets a **sandbox Pod** (`kd-sandbox-<id>`) that runs a Docker daemon. kubedojo creates
   the same terminal container and kind clusters in it that it creates locally.
@@ -72,20 +76,25 @@ should be assumed able to become root on the node that runs the Pod.
    your cluster's Pods, Services and, where it has a private address, the API server. Internet
    egress stays open for image pulls.
 
-   - **The Docker port has no authentication.** The daemon of a sandbox listens on TCP 2375 without
-     TLS. The NetworkPolicy is what keeps other Pods away from it. What it does not cover: a
-     process with host networking on the same node, and a cluster whose CNI does not enforce
-     policies. k3s enforces them unless it was started with `--disable-network-policy`. Mutual TLS
-     for this port is planned, not done.
+   - **The Docker port requires mutual TLS.** The daemon listens on TCP 2376, verifies the server's
+     client certificate, and presents a per-session certificate whose identity the server checks.
+     NetworkPolicy adds reachability restrictions; it does not cover processes with host networking
+     on the node or a CNI that ignores policies. k3s enforces policies unless started with
+     `--disable-network-policy`. Neither mechanism isolates an already privileged sandbox from its
+     host. Do not enable the development-only `KUBEDOJO_ALLOW_INSECURE_DOCKER` escape hatch in hosted mode.
    - **A node with a public address is not in the private ranges.** On a VPS, sandboxes could reach
      the node's kubelet, API server and SSH. List such addresses:
 
      ```yaml
      sandbox:
        networkPolicy:
-         extraExceptCIDRs: [203.0.113.10/32]
+         extraExceptCIDRs: [203.0.113.10/32, "2001:db8::10/128"]
      ```
-   - IPv6 egress is not allowed by the policy.
+   - Internet egress is allowed for both address families. IPv4 private, link-local and shared
+     address ranges, and IPv6 unique-local (`fc00::/7`), link-local (`fe80::/10`) and loopback
+     (`::1/128`) ranges are excluded. Explicit rules allow cluster DNS and the release's registry
+     cache. Add public node addresses of both families to `extraExceptCIDRs`; `doctor --kubernetes`
+     prints canonical `/32` and `/128` entries for them.
 
 3. **Authentication.** Without it, everyone who can open the URL gets a shell. Enable OIDC:
 
@@ -112,6 +121,27 @@ should be assumed able to become root on the node that runs the Pod.
 
 For a public or multi-tenant service this is not enough isolation. Use VM-based sandboxes (the driver
 interface exists; a KubeVirt driver is the planned route) or a sandboxed node runtime.
+
+### Sandbox certificates and upgrades
+
+The installation stores its CA private key and the server's client certificate in the Secret
+`kd-sandbox-ca-<release>` (`KUBEDOJO_INSTANCE` is the release name). Each sandbox gets a separate
+`kd-sandbox-<session>-tls` Secret containing the public CA and only that sandbox's server key and
+certificate. The CA private key and the server's client key are never mounted in a sandbox.
+The server writes its Docker CLI client bundle to a private directory; startup fails if Secret RBAC
+or local certificate storage is misconfigured. Releasing sessions and reconciliation clean up their
+per-session Secrets as well as their Pods.
+
+CA and client certificates last one year; sandbox server certificates last seven days. There is
+currently no automatic renewal. Plan maintenance before expiry: finish and remove active sandbox
+sessions, remove the installation's CA Secret, and restart the server to generate a new CA and client
+bundle before creating fresh sessions. Do not delete the CA with active sandboxes: their certificates
+will no longer match. Keep SQLite backups separate; they contain learner progress, not the CA Secret.
+
+Upgrading from pre-mTLS versions requires ending existing sandbox sessions and using matching server
+and sandbox-host images. Old Pods listening on 2375 cannot be resumed by the mTLS client, and the new
+NetworkPolicy permits 2376 only. Back up learner progress, finish/remove sessions, upgrade both images
+and the chart together, then verify `kubedojo doctor --hosted --cluster` before admitting learners.
 
 ## Images
 

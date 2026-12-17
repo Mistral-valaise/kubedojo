@@ -4,6 +4,13 @@ Notable changes per release. The format follows [Keep a Changelog](https://keepa
 
 ## [Unreleased]
 
+### Fixed
+
+- Kubernetes preflight reports public IPv6 node addresses as `/128` entries for
+  `sandbox.networkPolicy.extraExceptCIDRs`, alongside IPv4 addresses, without duplicates.
+- Deployment reference now describes the existing mTLS Docker endpoint, Secret permissions,
+  dual-stack policy and certificate maintenance accurately.
+
 ## [0.5.0] - 2026-11-24
 
 An assistant that explains a failed check from your task and your cluster, with the model you

@@ -121,6 +121,29 @@ func TestNodesWithPublicAddresses(t *testing.T) {
 	}
 }
 
+func TestNodesWithPublicIPv6Addresses(t *testing.T) {
+	for _, tc := range []struct {
+		name, addresses, want string
+	}{
+		{"public IPv6", `[{"address":"2001:db8::10"}]`, "extraExceptCIDRs: [2001:db8::10/128]"},
+		{"dual stack", `[{"address":"203.0.113.10"},{"address":"2001:db8::10"}]`, "extraExceptCIDRs: [2001:db8::10/128, 203.0.113.10/32]"},
+		{"duplicate node address", `[{"address":"2001:db8::10"},{"address":"2001:0db8:0:0:0:0:0:10"}]`, "extraExceptCIDRs: [2001:db8::10/128]"},
+		{"private IPv6 and hostname", `[{"address":"fd00::10"},{"address":"fe80::1"},{"address":"::1"},{"address":"mini.example.test"}]`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			input := strings.Replace(oneNode, `[{"type":"InternalIP","address":"192.168.1.20"}]`, tc.addresses, 1)
+			warn := texts(checkNodes(nodes(t, input), podList{}, defaults), "warn")
+			if tc.want == "" {
+				if strings.Contains(warn, "extraExceptCIDRs") {
+					t.Fatalf("private addresses reported as public: %s", warn)
+				}
+			} else if !strings.Contains(warn, tc.want) {
+				t.Fatalf("want %q, got %q", tc.want, warn)
+			}
+		})
+	}
+}
+
 func TestNetworkProbeResult(t *testing.T) {
 	for _, tc := range []struct {
 		name, output string
