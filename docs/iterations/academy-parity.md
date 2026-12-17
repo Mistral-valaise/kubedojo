@@ -34,3 +34,14 @@ Reuse the local visual language and navigation in both builds. A learner can mov
 Every lab starts unsolved. A supported command updates one serializable state, which drives the diagram, feedback and checks. Test alternate solutions, invalid input and reset. The browser never runs external commands. Each exam keeps its deadline on reload and grades the final state exactly once. No accounts, model requests or server-side learner data.
 
 Verify the static image in isolation, record the previous deployed digest for rollback, release Academy independently of the local CLI, then check the public site over HTTPS. Record live evidence separately from CI results.
+
+### Parallel ownership and handoff
+- [x] Coordinator · create issue #99 and publish feat/academy-parity with plan.
+- [ ] UI · web/src/academy/main.tsx + shared pages. Confirm shared course navigation and progress migration.
+- [ ] Curriculum · web/src/learning. Check diagrams, text alternatives and concept quizzes for 36 topics.
+- [ ] Simulation · web/src/academy/sim. Verify 10 Linux, 10 CKA, 8 CKAD and 8 CKS scenarios.
+- [ ] Workspace · web/src/academy/work. Check practice, timer, reload, report and reset.
+- [ ] Game · web/src/academy/game. Add anonymous On Call shift with optional nickname and local best score.
+- [ ] Game · animate service dependencies, incident logs, restart, scale, rollback and failover.
+- [ ] Game · verify budget depletion, recovery, postmortem, replay, keyboard and touch layouts.
+- [ ] Release · preview and CI. Check static bundle and publish after integration checks.
