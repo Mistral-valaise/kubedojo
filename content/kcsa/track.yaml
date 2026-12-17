@@ -7,7 +7,7 @@ description: >-
   you answer questions about concepts, no terminal involved.
 docs:
   - title: KCSA curriculum (CNCF)
-    url: https://github.com/cncf/curriculum/blob/main/KCSA%20Curriculum.pdf
+    url: https://github.com/cncf/curriculum/blob/main/KCSA_Curriculum.pdf
 exam:
   durationMinutes: 45
   passPercent: 75

@@ -1,0 +1,98 @@
+import {
+  BadgeCheck, Box, Boxes, CircleCheck, Cpu, Database, FileKey, Fingerprint, HardDrive, KeyRound,
+  ListFilter, Lock, Package, ScrollText, Server, Tag, UserRound,
+} from "lucide-react";
+import { docs, type Lessons } from "./material";
+
+export const cks: Lessons = {
+  "cluster-setup": {
+    title: "Restrict access to the database",
+    summary: "A NetworkPolicy selects database Pods and limits inbound traffic. Here the network plugin enforces policies and no other rule opens access.",
+    layout: "join", rightBlocked: true,
+    nodes: [
+      [Server, "API Pod", "app=api", "This Pod matches the allowed source selector in the same namespace. Its outbound policy also allows the connection."],
+      [Boxes, "Worker Pod", "app=worker", "The worker misses the source selector. Its traffic to the database stays blocked."],
+      [Database, "Database", "TCP 5432", "The policy selects app=db as its destination. Its only ingress rule allows app=api on TCP port 5432."],
+    ],
+    example: "kubectl describe networkpolicy db-ingress",
+    question: "What happens if another policy also allows workers to reach these Pods?",
+    options: ["The worker can connect if egress allows it", "The first policy always wins"], correct: 0,
+    why: "Kubernetes adds the allowed traffic from all matching ingress policies together.",
+    source: docs("Network policies", "concepts/services-networking/network-policies"),
+  },
+  "cluster-hardening": {
+    title: "Grant a reader exactly what it needs",
+    summary: "A reporting job lists Pods in one namespace. Connect its identity to a narrow set of permissions with a RoleBinding.",
+    layout: "join",
+    nodes: [
+      [UserRound, "ServiceAccount", "reporter", "The job runs as reporter. This names the subject that receives the permission."],
+      [FileKey, "Role", "list pods", "The Role only grants list on pods in the core API group. It has no write verbs."],
+      [KeyRound, "RoleBinding", "team-a", "The binding grants that Role to the account in team-a. Check for other grants before assuming writes are blocked."],
+    ],
+    example: "kubectl auth can-i delete pods -n team-a --as=system:serviceaccount:team-a:reporter",
+    question: "With only this grant, what should the delete check return?",
+    options: ["yes", "no"], correct: 1,
+    why: "Listing and deleting are separate verbs. Granting list leaves delete unavailable.",
+    source: docs("RBAC authorisation", "reference/access-authn-authz/rbac"),
+  },
+  "system-hardening": {
+    title: "Filter system calls",
+    summary: "A container uses the host kernel. A seccomp profile limits which system calls the process can make.",
+    layout: "flow",
+    nodes: [
+      [Box, "Process", "system call", "An application asks the kernel to perform an operation, such as opening a file."],
+      [ListFilter, "seccomp", "RuntimeDefault", "The container runtime supplies a default filter. The exact rules depend on the runtime and version."],
+      [Cpu, "Kernel", "allowed call", "A permitted call still faces the usual checks, including file permissions."],
+    ],
+    example: "securityContext:\n  seccompProfile:\n    type: RuntimeDefault",
+    question: "Does an allowed system call automatically grant access to any file?",
+    options: ["No", "Yes"], correct: 0,
+    why: "The filter controls which calls may proceed. The kernel still checks access to the requested file.",
+    source: docs("Kernel security", "concepts/security/linux-kernel-security-constraints"),
+  },
+  "microservice-vulnerabilities": {
+    title: "Give temporary files a home",
+    summary: "A web app needs a writable cache. Keep its root filesystem read-only and mount a separate volume at the cache path.",
+    layout: "split",
+    nodes: [
+      [Box, "Container", "web", "Set readOnlyRootFilesystem on this container and check where it writes during startup."],
+      [Lock, "Root filesystem", "/usr/bin", "The application cannot replace binaries on this read-only filesystem."],
+      [HardDrive, "Cache volume", "/cache", "A writable emptyDir mounted here accepts temporary files. Set permissions suitable for the app’s user."],
+    ],
+    example: "securityContext:\n  readOnlyRootFilesystem: true",
+    question: "Which path should the app use for its temporary cache?",
+    options: ["/usr/bin", "/cache"], correct: 1,
+    why: "A separate writable mount provides the space the app needs while the root stays read-only.",
+    source: docs("Security contexts", "tasks/configure-pod-container/security-context"),
+  },
+  "supply-chain-security": {
+    title: "Pin the image you reviewed",
+    summary: "A registry tag can move to a new build. Record the reviewed image digest so that future replicas use the same content.",
+    layout: "flow",
+    nodes: [
+      [Tag, "Tag", "web:stable", "The registry resolves this friendly name to the current image. A later push may move the tag."],
+      [Fingerprint, "Digest", "sha256", "Record the verified digest after review. A digest identifies content but does not tell you who built it."],
+      [Package, "Pod spec", "web@sha256:…", "Use the full digest in the image reference. New Pods request that exact version."],
+    ],
+    example: "kubectl get deployment web -o yaml",
+    question: "The stable tag moves. Which reference still selects the reviewed content?",
+    options: ["The reviewed digest", "The stable tag"], correct: 0,
+    why: "A digest stays tied to specific content. The registry can point a tag at another build.",
+    source: docs("Image references", "concepts/containers/images"),
+  },
+  "runtime-security": {
+    title: "Trace a change in the audit log",
+    summary: "An API audit event can show who requested a change, which resource they targeted and how the server responded.",
+    layout: "flow",
+    nodes: [
+      [BadgeCheck, "Identity", "maya", "Start with the authenticated username recorded by the API server."],
+      [ScrollText, "Action", "patch web", "Match the verb, namespace and resource name. An attempted action can appear even if it failed."],
+      [CircleCheck, "Response", "HTTP 200", "Look at the response code on the completed event. A successful response supports the timeline of the change."],
+    ],
+    example: "user.username: maya · verb: patch · responseStatus.code: 200",
+    question: "Which field distinguishes an authorised change from a 403 denial?",
+    options: ["user.username", "responseStatus.code"], correct: 1,
+    why: "The same user can submit successful and denied requests. The response code records the outcome.",
+    source: docs("Kubernetes auditing", "tasks/debug/debug-cluster/audit"),
+  },
+};

@@ -14,6 +14,9 @@ export function Brand() {
     <Link to="/" className="flex shrink-0 items-center gap-2 font-semibold tracking-tight">
       <Logo className="size-7" />
       <span className="text-base">kubedojo</span>
+      {import.meta.env.MODE === "academy" && (
+        <span className="hidden rounded-md bg-accent-soft px-2 py-1 text-xs font-medium tracking-normal text-accent sm:inline">Academy</span>
+      )}
     </Link>
   );
 }

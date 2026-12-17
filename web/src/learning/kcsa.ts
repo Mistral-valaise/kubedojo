@@ -1,0 +1,98 @@
+import {
+  BadgeCheck, BookCheck, Box, Braces, CircleCheck, ClipboardCheck, Cloud, Database, Eye, FileKey,
+  Fingerprint, KeyRound, Lock, Network, Package, Server, ShieldCheck, User,
+} from "lucide-react";
+import { docs, type Lessons } from "./material";
+
+export const kcsa: Lessons = {
+  "overview-of-cloud-native-security": {
+    title: "Protect a customer record",
+    summary: "A private cluster can still serve public requests through an application. Each layer has a different decision to make.",
+    layout: "flow",
+    nodes: [
+      [Cloud, "Infrastructure", "HTTPS", "The load balancer accepts encrypted web requests and keeps management ports private."],
+      [Network, "Cluster", "web → api", "Network rules limit which workloads can reach the API. A legitimate web request can still ask for the wrong record."],
+      [Braces, "Application", "order #37", "The application checks whether the signed-in customer owns this order before returning details."],
+    ],
+    example: "Signed in as Maya · order #37 belongs to Jo",
+    question: "Which layer should decide whether Maya owns this order?",
+    options: ["The application", "The load balancer’s TLS listener"], correct: 0,
+    why: "TLS protects data in transit. The application understands which user owns each record.",
+    source: docs("Cloud native security", "concepts/security/cloud-native-security"),
+  },
+  "kubernetes-cluster-component-security": {
+    title: "Protect the cluster store",
+    summary: "The Kubernetes API server checks permissions before returning objects. Direct access to the underlying data store needs separate protection.",
+    layout: "flow",
+    nodes: [
+      [User, "API user", "kubectl", "An authenticated client asks for an object through the Kubernetes API."],
+      [Server, "API server", "RBAC", "The server checks whether the caller may read that object and uses its own credentials for storage."],
+      [Database, "Private store", "etcd", "Restrict network access and require trusted client certificates. The store can contain sensitive objects."],
+    ],
+    example: "Application → Kubernetes API → protected etcd endpoint",
+    question: "Should ordinary applications receive the API server’s etcd credentials?",
+    options: ["Yes", "No"], correct: 1,
+    why: "Direct store access bypasses the Kubernetes API checks that enforce a caller’s permissions.",
+    source: docs("Securing a cluster", "tasks/administer-cluster/securing-a-cluster"),
+  },
+  "kubernetes-security-fundamentals": {
+    title: "Who can create a Pod?",
+    summary: "A request to create a Pod passes several checks. Knowing which one failed helps you choose the next step.",
+    layout: "flow",
+    nodes: [
+      [Fingerprint, "Authenticate", "Who?", "The API server verifies the client’s credentials and establishes an identity."],
+      [KeyRound, "Authorise", "May they?", "An authoriser such as RBAC decides whether this identity may create Pods here."],
+      [ShieldCheck, "Admission", "Which Pod?", "Admission rules can reject the submitted Pod spec, even for an authorised user."],
+    ],
+    example: "Permission to create Pods granted · privileged Pod rejected by policy",
+    question: "Which stage checked the settings inside this Pod?",
+    options: ["Admission", "Authentication"], correct: 0,
+    why: "Admission sees the requested object after the identity and permission checks pass.",
+    source: docs("API access controls", "concepts/security/controlling-access"),
+  },
+  "kubernetes-threat-model": {
+    title: "Where does a secret travel?",
+    summary: "Trace a database password from storage to the one container that needs it. Every extra reader increases the risk of exposure.",
+    layout: "split", rightBlocked: true,
+    nodes: [
+      [FileKey, "Secret", "db-login", "The Pod spec names a Secret volume. Decide which containers need a mount."],
+      [Box, "App", "needs access", "The app reads the password from the mounted file. Keep the value out of logs."],
+      [Eye, "Log collector", "no mount", "The collector reads logs. It has no reason to read database credentials."],
+    ],
+    example: "db-login → app only · application logs → collector",
+    question: "Does the log collector need a mount for db-login?",
+    options: ["Yes, all containers do", "No, only the app does"], correct: 1,
+    why: "Mount the Secret only where it is needed. A sidecar can use different mounts in the same Pod.",
+    source: docs("Handling Secrets", "concepts/security/secrets-good-practices"),
+  },
+  "platform-security": {
+    title: "Can this release be trusted?",
+    summary: "A platform can check both the identity of an image and who approved it before allowing a deployment.",
+    layout: "join",
+    nodes: [
+      [Package, "Digest", "sha256", "The digest identifies the exact image content. A different image has a different digest."],
+      [BadgeCheck, "Signature", "release team", "Verification checks that a trusted signer signed this particular digest."],
+      [Lock, "Policy", "allow or deny", "A configured admission verifier can require a valid signature from an approved identity."],
+    ],
+    example: "Expected signer: release team · signature missing · request denied",
+    question: "Which evidence connects this digest to the release team?",
+    options: ["A verified signature", "A tag named stable"], correct: 0,
+    why: "A tag is a movable name. A valid signature from a trusted identity binds the signer to the digest.",
+    source: ["Sigstore policy controller", "https://docs.sigstore.dev/policy-controller/overview/"],
+  },
+  "compliance-and-security-frameworks": {
+    title: "Turn a requirement into evidence",
+    summary: "A control describes a rule. A reproducible check and a dated result show how a team verified that rule.",
+    layout: "flow",
+    nodes: [
+      [BookCheck, "Requirement", "restricted", "The team requires production namespaces to enforce the Restricted Pod Security Standard."],
+      [ClipboardCheck, "Check", "namespace labels", "Inspect the enforcement label on every production namespace and review exemptions separately."],
+      [CircleCheck, "Evidence", "audit record", "Record the namespace, observed value, policy version and review time. Follow up on missing values."],
+    ],
+    example: "kubectl get namespaces -L pod-security.kubernetes.io/enforce",
+    question: "Does a written rule alone show that the cluster enforces it?",
+    options: ["Yes", "No"], correct: 1,
+    why: "A current observation tests the rule. A document alone cannot tell you what the cluster runs.",
+    source: docs("Pod Security Admission", "concepts/security/pod-security-admission"),
+  },
+};

@@ -1,0 +1,214 @@
+.hud-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+.hud-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  font-size: 13px;
+}
+.hud-label {
+  font-size: 11px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.network {
+  position: relative;
+  height: clamp(300px, 42vh, 410px);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  overflow: hidden;
+  background:
+    radial-gradient(var(--line) 1px, transparent 1px) center / 18px 18px,
+    var(--panel);
+}
+.network line {
+  stroke-dasharray: 3 10;
+  stroke-linecap: round;
+  animation: traffic 1.4s linear infinite;
+}
+.network line.degraded {
+  stroke-dasharray: 4 8;
+  animation-duration: 2.2s;
+  opacity: 0.85;
+}
+.network line.faulted {
+  stroke-dasharray: 2 7;
+  animation-duration: 0.85s;
+}
+.network.paused line,
+.network.paused .node.fault .node-box {
+  animation-play-state: paused;
+}
+@keyframes traffic {
+  to {
+    stroke-dashoffset: -39;
+  }
+}
+@keyframes alert-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--bad) 45%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 9px color-mix(in srgb, var(--bad) 0%, transparent);
+  }
+}
+@keyframes recover-flash {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 55%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 12px color-mix(in srgb, var(--ok) 0%, transparent);
+  }
+}
+.network .node {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  color: var(--bad);
+  width: 54px;
+  height: 54px;
+}
+.network .node.saturated {
+  color: var(--warn);
+}
+.network .node:disabled:not([aria-label$="incident"]) {
+  color: var(--ok);
+  cursor: default;
+}
+.node .node-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  position: absolute;
+  inset: 2px;
+  border-radius: 15px;
+  background: var(--panel);
+  border: 2px solid currentColor;
+}
+.node.fault .node-box {
+  background: var(--bad-soft);
+  animation: alert-pulse 1.5s ease-in-out infinite;
+}
+.node.saturated .node-box {
+  background: var(--warn-soft);
+}
+.node.recovered .node-box {
+  background: var(--ok-soft);
+  animation: recover-flash 0.9s ease-out 1;
+}
+.node .node-box em {
+  font: bold 18px/1 monospace;
+  font-style: normal;
+}
+.node .pods {
+  display: inline-flex;
+  gap: 3px;
+}
+.node .pod-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+}
+.node .pod-dot.ok {
+  background: var(--ok);
+}
+.node .pod-dot.warn {
+  background: var(--warn);
+}
+.node .pod-dot.bad {
+  background: var(--bad);
+  opacity: 0.45;
+}
+.node[aria-pressed="true"] .node-box {
+  outline: 3px solid var(--warn);
+  outline-offset: 3px;
+}
+.node b {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  top: 100%;
+  padding: 0 4px;
+  border-radius: 4px;
+  font-size: 12px;
+  white-space: nowrap;
+  background: var(--panel);
+  color: var(--text);
+}
+.incident-queue {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.queue-calm {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  font-size: 13px;
+  color: var(--muted);
+}
+.queue-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid var(--bad);
+  border-radius: 999px;
+  background: var(--bad-soft);
+  color: var(--bad);
+  font-size: 13px;
+  font-weight: 600;
+}
+.queue-chip[aria-pressed="true"] {
+  outline: 2px solid var(--warn);
+  outline-offset: 2px;
+}
+@media (max-width: 760px) {
+  .hud-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  .network {
+    height: 360px;
+  }
+  .network .node {
+    width: 48px;
+    height: 48px;
+  }
+  .network .node .node-box {
+    inset: 3px;
+  }
+  .node .node-box em {
+    font-size: 15px;
+  }
+  .node b {
+    top: 96%;
+    font-size: 11px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .network line,
+  .node.fault .node-box,
+  .node.recovered .node-box {
+    animation: none;
+  }
+}
