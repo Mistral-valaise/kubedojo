@@ -41,3 +41,7 @@ cd web && ACADEMY_URL=http://127.0.0.1:18891 npm run test:academy
 ## Security & rollback (`AC-05`)
 
 Serves strictly static embedded assets from `preview/Dockerfile` (`FROM scratch`, non-root `USER 65532:65532`, zero OS packages, zero shell, `readOnlyRootFilesystem`, `/api` and `/terminal` return `404`, `egress: []` `NetworkPolicy`, `automountServiceAccountToken: false`). Roll back by restoring the previous pinned digest in GitOps or Helm.
+
+### AC-LAB-08 · Release bundle
+
+For a trusted push, the verify job seals the tested static tree once. The publisher downloads its exact same-run artifact and checks the archive digest before extraction. It never runs a second web build. PRs cannot publish. Run `bash tools/academy-release/bundle.test.sh` for the local corruption and missing-artifact checks. If an artifact expired, repeat the complete workflow. Roll back using the prior signed Academy image digest. CLI releases are independent.
