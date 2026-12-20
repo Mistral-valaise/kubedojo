@@ -91,17 +91,59 @@ try {
     await click("Resume");
     await page.keyboard.press("1");
 
-    // Verify browser lab solution flow on desktop & mobile tabs.
+    // Verify Pending Pod diagnosis, stepwise remediation, policy check, and accessible keyboard reset (AC-LAB-01..07).
     await open("/t/cka/q/pending-pod-unschedulable");
-    if (width < 768) await page.getByRole("tab", { name: "Terminal" }).click();
-    const cmd = page.getByLabel("Terminal command", { exact: true });
-    for (const line of ["k label node worker2 disk=ssd", "k set resources deploy indexer --requests=cpu=100m"]) {
+    const runCmd = async (line) => {
+      if (width < 768) await page.getByRole("tab", { name: "Terminal" }).click();
+      const cmd = page.getByLabel("Terminal command", { exact: true });
       await cmd.fill(line);
       await cmd.press("Enter");
-    }
+    };
+    await runCmd("kubectl describe pod indexer-0");
+    await page.getByText(/node\(s\) didn't match Pod's node affinity\/selector/).first().waitFor();
+    await runCmd("kubectl get events");
+    await page.getByText(/FailedScheduling/).first().waitFor();
+
+    await runCmd("kubectl label node worker2 disk=ssd");
+    await runCmd("kubectl get events");
+    await page.getByText(/1 Insufficient cpu/).first().waitFor();
+
+    // Feasible but off-target 500m request schedules normally without fabricating Insufficient cpu,
+    // while keeping the 100m policy check incomplete.
+    await runCmd("kubectl set resources deploy indexer --requests=cpu=500m");
+    await runCmd("kubectl get events");
+    await page.getByText(/Successfully assigned team-finch\/indexer-0 to worker2/).first().waitFor();
+    if (width < 768) await page.getByRole("tab", { name: "Task" }).click();
+    await click("Check my solution");
+    await page.getByText("Check your work", { exact: true }).first().waitFor();
+
+    // Full remediation at 100m passes all criteria.
+    await runCmd("kubectl set resources deploy indexer --requests=cpu=100m");
     if (width < 768) await page.getByRole("tab", { name: "Task" }).click();
     await click("Check my solution");
     await page.getByText("All checks passed", { exact: true }).first().waitFor();
+
+    // Accessible keyboard reset using Enter and Space (alternating by viewport width).
+    const resetBtn = page.getByRole("button", { name: "Reset exercise", exact: true });
+    await resetBtn.focus();
+    await page.keyboard.press(width >= 768 ? "Enter" : "Space");
+    const confirmResetBtn = page.getByRole("button", { name: "Reset", exact: true });
+    await page.keyboard.press("Tab");
+    assert.equal(await confirmResetBtn.evaluate((el) => document.activeElement === el), true, "Tab should reach Reset");
+    await page.keyboard.press(width >= 768 ? "Space" : "Enter");
+    await page.locator('[aria-live="polite"]', { hasText: /Exercise reset/ }).waitFor({ state: "attached" });
+    assert.equal(
+      await page.evaluate(() => document.activeElement?.id),
+      "command",
+      "Reset must return focus to #command at width " + width,
+    );
+    await runCmd("kubectl get events");
+    await page.getByText(/node\(s\) didn't match Pod's node affinity\/selector/).first().waitFor();
+    const savedProgress = await page.evaluate(() => JSON.parse(localStorage.getItem("kubedojo_academy_v1") || "{}"));
+    assert(
+      savedProgress.completed?.includes("cka/workloads-scheduling"),
+      "Reset must preserve unrelated Academy progress",
+    );
 
     // Verify timed short exam persistence across reload and grading.
     await open("/t/kcna/exam");

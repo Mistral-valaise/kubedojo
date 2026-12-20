@@ -23,7 +23,7 @@ const sizes: Record<ButtonSize, string> = {
 /** The classes of a button, for an element that looks like one and is none. */
 export function buttonClass({ variant = "secondary", size = "md", className }: { variant?: ButtonVariant; size?: ButtonSize; className?: string } = {}) {
   return cx(
-    "inline-flex shrink-0 items-center justify-center font-medium whitespace-nowrap transition disabled:opacity-50 aria-disabled:opacity-50",
+    "inline-flex shrink-0 items-center justify-center font-medium whitespace-nowrap transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-50 aria-disabled:opacity-50",
     sizes[size], variants[variant], className,
   );
 }

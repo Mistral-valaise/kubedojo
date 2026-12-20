@@ -11,6 +11,14 @@ export type SimState = {
   sourced?: boolean;
 };
 
+export type SimEvent = {
+  type: "Normal" | "Warning";
+  reason: string;
+  object: string;
+  message: string;
+  from?: string;
+};
+
 export type Check = { label: string; passed: boolean; explain: string };
 export type Lab = {
   id: string;
@@ -34,8 +42,14 @@ export type Seed = Pick<Lab, "id" | "track" | "title" | "task" | "minutes" | "hi
   processes?: SimState["processes"];
   ns?: string;
   resources?: SimState["resources"];
-  criteria: [label: string, explain: string, test: (s: SimState) => boolean, detail?: (s: SimState) => string][];
+  criteria: [
+    label: string,
+    explain: string | ((s: SimState) => string),
+    test: (s: SimState) => boolean,
+    detail?: (s: SimState) => string,
+  ][];
   status?: (s: SimState) => string;
+  events?: (s: SimState) => SimEvent[];
 };
 
 export function fail(message: string): never {

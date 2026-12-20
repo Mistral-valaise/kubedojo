@@ -13,6 +13,7 @@ export type Answer = {
 export const blank = (question: Question): Answer => ({
   state: question.lab?.initial(),
   entries: [],
+  history: [],
   selected: [],
 });
 
