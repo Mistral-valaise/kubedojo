@@ -139,6 +139,105 @@ describe("Browser labs", () => {
     click("Check answer");
     expect(done).toHaveBeenCalledWith("q0");
   });
+
+  it("resets only the active Pending Pod attempt accessibly, announces via aria-live, restores terminal focus and preserves unrelated progress (AC-LAB-05, AC-LAB-07)", () => {
+    const pendingLab = labs.find((l) => l.id === "pending-pod-unschedulable")!;
+    const track = course(2);
+    track.id = "cka";
+    track.questions[0].id = pendingLab.id;
+    track.questions[0].lab = pendingLab;
+    track.questions[1].id = "other-lab";
+
+    // Seed unrelated Academy completion record and another exercise's saved attempt.
+    localStorage.setItem(
+      "kubedojo_academy_v1",
+      JSON.stringify({ completed: ["cka/workloads-scheduling", "linux/q/find-large"], lastLesson: "cka/workloads-scheduling" }),
+    );
+    localStorage.setItem("kubedojo.academy.practice.v1.cka.other-lab", JSON.stringify({ entries: [{ command: "ls", output: "ok", prompt: "$" }], selected: [] }));
+
+    const done = vi.fn();
+    render(
+      <MemoryRouter>
+        <Practice track={track} done={done} id={pendingLab.id} />
+      </MemoryRouter>,
+    );
+
+    // Mutate cluster state, accumulate history, and reveal a hint.
+    terminal("kubectl label node worker2 disk=ssd");
+    terminal("kubectl set resources deploy/indexer --requests=cpu=100m");
+    terminal("kubectl get events");
+    expect(screen.getByText(/Successfully assigned team-finch\/indexer-0 to worker2/)).toBeTruthy();
+    click("Show a hint");
+
+    // Verify Reset button has an explicit aria-label, is a keyboard-operable button, and has visible focus styling.
+    const resetTrigger = screen.getByRole("button", { name: "Reset exercise" });
+    expect(resetTrigger.tagName).toBe("BUTTON");
+    expect(resetTrigger.getAttribute("aria-label")).toBe("Reset exercise");
+    expect(resetTrigger.className).toContain("focus-visible:");
+    resetTrigger.focus();
+    expect(document.activeElement).toBe(resetTrigger);
+    fireEvent.click(resetTrigger);
+
+    // Confirm reset inside the modal.
+    const confirmBtn = screen.getByRole("button", { name: "Reset" });
+    expect(confirmBtn.getAttribute("aria-label")).toBe("Reset");
+    fireEvent.click(confirmBtn);
+
+    // Verify polite aria-live announcement and restored focus on #command.
+    const liveRegions = document.querySelectorAll('[aria-live="polite"]');
+    const resetAnnouncement = Array.from(liveRegions).find((el) => /reset/i.test(el.textContent ?? ""));
+    expect(resetAnnouncement).toBeTruthy();
+    const cmdInput = document.getElementById("command") as HTMLTextAreaElement;
+    expect(cmdInput).toBeTruthy();
+    expect(document.activeElement).toBe(cmdInput);
+
+    // Verify terminal transcript and history were cleared (ArrowUp recalls nothing).
+    expect(screen.queryByText(/Successfully assigned team-finch\/indexer-0 to worker2/)).toBeNull();
+    fireEvent.keyDown(cmdInput, { key: "ArrowUp" });
+    expect(cmdInput.value).toBe("");
+
+    // Verify Seed resources were restored (unlabelled worker2, cpu=64, disk=ssd selector).
+    terminal("kubectl get events");
+    expect(screen.getByText(/node\(s\) didn't match Pod's node affinity\/selector/)).toBeTruthy();
+    expect(screen.getByText("Unlabelled")).toBeTruthy();
+    expect(screen.getByText("64")).toBeTruthy();
+
+    // Verify unrelated progress & other exercise attempts were preserved.
+    expect(JSON.parse(localStorage.getItem("kubedojo_academy_v1")!)).toEqual({
+      completed: ["cka/workloads-scheduling", "linux/q/find-large"],
+      lastLesson: "cka/workloads-scheduling",
+    });
+    expect(JSON.parse(localStorage.getItem("kubedojo.academy.practice.v1.cka.other-lab")!)).toEqual({
+      entries: [{ command: "ls", output: "ok", prompt: "$" }],
+      selected: [],
+    });
+  });
+
+  it("switches to the terminal tab and restores focus on narrow viewports after reset (AC-LAB-05)", () => {
+    const originalWidth = window.innerWidth;
+    Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 375 });
+    try {
+      const pendingLab = labs.find((l) => l.id === "pending-pod-unschedulable")!;
+      const track = course(1);
+      track.id = "cka";
+      track.questions[0].id = pendingLab.id;
+      track.questions[0].lab = pendingLab;
+
+      render(
+        <MemoryRouter>
+          <Practice track={track} done={vi.fn()} id={pendingLab.id} />
+        </MemoryRouter>,
+      );
+
+      expect(screen.getByRole("tab", { name: "Task" }).getAttribute("aria-selected")).toBe("true");
+      click("Reset exercise");
+      click("Reset");
+      expect(screen.getByRole("tab", { name: "Terminal" }).getAttribute("aria-selected")).toBe("true");
+      expect(document.activeElement).toBe(document.getElementById("command"));
+    } finally {
+      Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: originalWidth });
+    }
+  });
 });
 
 describe("Short exam", () => {

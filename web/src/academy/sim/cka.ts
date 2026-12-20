@@ -1,18 +1,65 @@
-import { container, deploy, get, patch, service } from "./kube";
+import { container, deploy, get, parseCpuMilli, patch, service } from "./kube";
 import { filesFor } from "./linux";
-import type { Seed, SimState } from "./model";
+import type { Seed, SimEvent, SimState } from "./model";
 
 const disk = (s: SimState) => get(s, "node/worker2", "metadata.labels.disk") === "ssd";
-const cpu = (s: SimState) => container(s, "indexer", "resources.requests.cpu") === "100m";
+const cpuReqMilli = (s: SimState) => parseCpuMilli(container(s, "indexer", "resources.requests.cpu"));
+const nodeCpuMilli = (s: SimState) => parseCpuMilli(get(s, "node/worker2", "status.allocatable.cpu")) ?? 2000;
+const fitsNodeCpu = (s: SimState) => {
+  const req = cpuReqMilli(s);
+  return req !== null && req <= nodeCpuMilli(s);
+};
+const cpu = (s: SimState) => cpuReqMilli(s) === 100;
 const kept = (s: SimState) => get(s, "deploy/indexer", "spec.template.spec.nodeSelector.disk") === "ssd";
+const selectorMatchesWorker2 = (s: SimState) => {
+  const sel = get(s, "deploy/indexer", "spec.template.spec.nodeSelector");
+  if (!sel || typeof sel !== "object") return true;
+  const labels = (get(s, "node/worker2", "metadata.labels") ?? {}) as Record<string, unknown>;
+  return Object.entries(sel as Record<string, unknown>).every(([k, v]) => labels[k] === v);
+};
 const placement = (s: SimState) =>
   !kept(s)
     ? "nodeSelector changed"
     : !disk(s)
       ? "Pending: no matching node"
-      : !cpu(s)
+      : !fitsNodeCpu(s)
         ? "Pending: check CPU request"
-        : "Running on worker2";
+        : !cpu(s)
+          ? "Running on worker2 (off 100m budget)"
+          : "Running on worker2";
+const indexerEvents = (s: SimState): SimEvent[] => {
+  if (!selectorMatchesWorker2(s)) {
+    return [
+      {
+        type: "Warning",
+        reason: "FailedScheduling",
+        from: "default-scheduler",
+        object: "pod/indexer-0",
+        message: "0/1 nodes are available: 1 node(s) didn't match Pod's node affinity/selector.",
+      },
+    ];
+  }
+  if (!fitsNodeCpu(s)) {
+    return [
+      {
+        type: "Warning",
+        reason: "FailedScheduling",
+        from: "default-scheduler",
+        object: "pod/indexer-0",
+        message: "0/1 nodes are available: 1 Insufficient cpu.",
+      },
+    ];
+  }
+  return [
+    {
+      type: "Normal",
+      reason: "Scheduled",
+      from: "default-scheduler",
+      object: "pod/indexer-0",
+      message: "Successfully assigned team-finch/indexer-0 to worker2",
+    },
+  ];
+};
 const facts = filesFor("cluster-facts");
 const fleet = filesFor("kubeconfig-contexts");
 const logs = filesFor("failing-container-logs");
@@ -37,7 +84,7 @@ const labs: Omit<Seed, "track">[] = [
     ns: "team-finch",
     title: "Unblock a Pending Pod",
     minutes: 7,
-    task: "Deployment indexer needs SSD storage on worker2. Inspect the Pod and Deployment. Label worker2 disk=ssd and adjust the indexer container CPU request to 100m. Preserve its nodeSelector.",
+    task: "Pod indexer-0 from Deployment indexer is stuck in Pending. The workload requires SSD storage on worker2 (keep its nodeSelector intact) and has an approved CPU request budget of 100m. Investigate the scheduling events and cluster state to unblock it.",
     resources: {
       "node/worker2": { metadata: { labels: {} }, status: { allocatable: { cpu: "2" } } },
       "deploy/indexer": deploy(
@@ -49,13 +96,17 @@ const labs: Omit<Seed, "track">[] = [
       ),
     },
     status: (s) => "indexer-0   " + placement(s),
+    events: indexerEvents,
     hints: [
-      "kubectl describe pod indexer-0 shows the current scheduling problem.",
-      "Inspect kubectl get deploy indexer. Use label node and set resources with --requests=cpu=100m.",
+      "Inspect the scheduling cause first with `kubectl describe pod indexer-0` or `kubectl get events`. Restarting or deleting the Pod changes neither the node labels nor the Deployment CPU request, so the scheduler will keep rejecting it.",
+      "Compare the Pod's `nodeSelector` (`disk=ssd`) with `kubectl get node worker2`. Because `worker2` is unlabelled, add the label with `kubectl label node worker2 disk=ssd`, then inspect the events again to uncover the next blocker.",
+      "After labeling `worker2`, compare the Deployment's `64`-core CPU request (`kubectl get deploy indexer`) against `worker2`'s `2` allocatable cores. Any request up to `2` cores can schedule in Kubernetes, but this exercise requires the approved `100m` budget: run `kubectl set resources deploy/indexer --requests=cpu=100m`.",
     ],
     solution: [
       "kubectl describe pod indexer-0",
+      "kubectl get events",
       "kubectl label node worker2 disk=ssd",
+      "kubectl get events",
       "kubectl set resources deploy/indexer --requests=cpu=100m",
       "kubectl get pods",
     ],
@@ -68,7 +119,14 @@ const labs: Omit<Seed, "track">[] = [
       ],
       [
         "CPU request",
-        "100m is one tenth of a CPU core.",
+        (s) => {
+          const raw = String(container(s, "indexer", "resources.requests.cpu") ?? "unset");
+          const cores = nodeCpuMilli(s) / 1000;
+          if (fitsNodeCpu(s)) {
+            return `Request ${raw} fits on worker2 (${cores} cores), so Kubernetes can schedule the Pod, but this exercise requires the approved 100m CPU budget (one tenth of a core).`;
+          }
+          return `Request ${raw} exceeds worker2's ${cores} allocatable CPU cores. Lower the request to the approved 100m CPU budget (one tenth of a core).`;
+        },
         cpu,
         (s) => String(container(s, "indexer", "resources.requests.cpu")),
       ],

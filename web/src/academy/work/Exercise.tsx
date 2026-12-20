@@ -99,6 +99,7 @@ export function Exercise({ track, q, answer, update, practice }: Props) {
     setPane(practice?.help ? "assistant" : "task");
   }, [practice?.help]);
   const [reset, setReset] = useState(0);
+  const [announcement, setAnnouncement] = useState("");
   const domain = track.domains.find((d) => d.id === q.domain)!;
   const lab = q.lab;
   const review = checked || revealed;
@@ -106,7 +107,18 @@ export function Exercise({ track, q, answer, update, practice }: Props) {
 
   function change(next: Answer) {
     setChecked(false);
+    setAnnouncement("");
     update(next);
+  }
+  function performReset() {
+    setChecked(false);
+    setRevealed(false);
+    setConfirm(false);
+    setHints(0);
+    update(blank(q));
+    setAnnouncement("Exercise reset. Initial cluster state restored and terminal cleared.");
+    if (lab) setPane("terminal");
+    setReset((n) => n + 1);
   }
   function check() {
     if (!practice || (q.quiz && !answer.selected.length)) return;
@@ -152,7 +164,12 @@ export function Exercise({ track, q, answer, update, practice }: Props) {
                 {lab ? "Check my solution" : "Check answer"}
               </Button>
             )}
-            <Button icon={<RotateCcw className="size-4" />} onClick={() => setConfirm(true)}>
+            <Button
+              type="button"
+              aria-label="Reset exercise"
+              icon={<RotateCcw className="size-4" />}
+              onClick={() => setConfirm(true)}
+            >
               Reset exercise
             </Button>
             {!review && !lab && (
@@ -171,7 +188,7 @@ export function Exercise({ track, q, answer, update, practice }: Props) {
                   <Checks q={q} answer={answer} />
                 </section>
               )}
-              <Diagram q={q} answer={answer} />
+              <Diagram key={reset} q={q} answer={answer} />
               <div className="space-y-3 rounded-xl border bg-panel p-4">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="mr-auto text-sm font-medium">
@@ -214,17 +231,10 @@ export function Exercise({ track, q, answer, update, practice }: Props) {
               onClose={() => setConfirm(false)}
               footer={
                 <>
-                  <Button onClick={() => setConfirm(false)}>Cancel</Button>
-                  <Button
-                    variant="danger"
-                    onClick={() => {
-                      change(blank(q));
-                      setRevealed(false);
-                      setConfirm(false);
-                      setHints(0);
-                      setReset(reset + 1);
-                    }}
-                  >
+                  <Button type="button" onClick={() => setConfirm(false)}>
+                    Cancel
+                  </Button>
+                  <Button type="button" variant="danger" aria-label="Reset" onClick={performReset}>
                     Reset
                   </Button>
                 </>
@@ -288,6 +298,9 @@ export function Exercise({ track, q, answer, update, practice }: Props) {
         }
       }}
     >
+      <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+        {announcement}
+      </div>
       {lab ? (
         <Workspace
           active={pane}
@@ -297,7 +310,7 @@ export function Exercise({ track, q, answer, update, practice }: Props) {
             {
               id: "terminal",
               label: "Terminal",
-              content: <Terminal key={reset} lab={lab} answer={answer} update={change} />,
+              content: <Terminal key={reset} lab={lab} answer={answer} update={change} focusOnMount={reset > 0} />,
             },
             { id: "assistant", label: "Assistant", content: assistant, open: !!practice?.help },
           ]}

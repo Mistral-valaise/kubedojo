@@ -36,7 +36,17 @@ function promptFor(state: SimState) {
     : "candidate@terminal:" + (state.cwd || "~").replace(/^\/home\/candidate(?=\/|$)/, "~") + "$";
 }
 
-export function Terminal({ lab, answer, update }: { lab: Lab; answer: Answer; update: (a: Answer) => void }) {
+export function Terminal({
+  lab,
+  answer,
+  update,
+  focusOnMount = false,
+}: {
+  lab: Lab;
+  answer: Answer;
+  update: (a: Answer) => void;
+  focusOnMount?: boolean;
+}) {
   const [line, setLine] = useState("");
   const [draft, setDraft] = useState("");
   const [back, setBack] = useState(0);
@@ -52,6 +62,9 @@ export function Terminal({ lab, answer, update }: { lab: Lab; answer: Answer; up
     ? [":p", ":w", ":wq", ":q!", "i", "Esc"]
     : Array.from(new Set([...lab.commands, "help", "history", "clear"]));
 
+  useEffect(() => {
+    if (focusOnMount) input.current?.focus();
+  }, [focusOnMount]);
   useEffect(() => {
     const el = scroller.current;
     if (el) el.scrollTop = el.scrollHeight;

@@ -1,5 +1,20 @@
 import { edit } from "./vim";
-import { fail, type Resource, type Seed, type SimState } from "./model";
+import { fail, type Resource, type Seed, type SimEvent, type SimState } from "./model";
+
+export function parseCpuMilli(value: unknown): number | null {
+  if (typeof value === "number") return Number.isFinite(value) && value >= 0 ? Math.round(value * 1000) : null;
+  if (typeof value !== "string") return null;
+  const match = /^(\d+(?:\.\d+)?)(n|u|m|k)?$/.exec(value.trim());
+  if (!match) return null;
+  const amount = Number(match[1]);
+  if (!Number.isFinite(amount)) return null;
+  const unit = match[2] ?? "";
+  if (unit === "m") return Math.round(amount);
+  if (unit === "u") return Math.round(amount / 1000);
+  if (unit === "n") return Math.round(amount / 1_000_000);
+  if (unit === "k") return Math.round(amount * 1_000_000);
+  return Math.round(amount * 1000);
+}
 
 export function deploy(
   name: string,
@@ -88,7 +103,25 @@ const aliases: Record<string, string> = {
   jobs: "job",
   cj: "cronjob",
   cronjobs: "cronjob",
+  events: "event",
+  ev: "event",
 };
+function formatEventsTable(items: SimEvent[]) {
+  const cols = ["TYPE", "REASON", "OBJECT", "MESSAGE"];
+  const rows = items.map((e) => [e.type, e.reason, e.object, e.message]);
+  const widths = [0, 1, 2].map((i) => Math.max(cols[i].length, ...rows.map((r) => r[i].length)));
+  const row = (r: string[]) => r.map((c, i) => (i < 3 ? c.padEnd(widths[i]) : c)).join("   ");
+  return [row(cols), ...rows.map(row)].join("\n");
+}
+function formatDescribeEvents(items: SimEvent[]) {
+  if (!items.length) return "Events:           <none>";
+  const cols = ["Type", "Reason", "From", "Message"];
+  const rows = items.map((e) => [e.type, e.reason, e.from ?? "default-scheduler", e.message]);
+  const widths = [0, 1, 2].map((i) => Math.max(cols[i].length, ...rows.map((r) => r[i].length)));
+  const row = (r: string[]) => "  " + r.map((c, i) => (i < 3 ? c.padEnd(widths[i]) : c)).join("   ");
+  const rule = cols.map((c, i) => "-".repeat(c.length).padEnd(i < 3 ? widths[i] : c.length));
+  return ["Events:", row(cols), "  " + rule.join("   "), ...rows.map(row)].join("\n");
+}
 function alias(n: string) {
   return Object.hasOwn(aliases, n) ? aliases[n] : n;
 }
@@ -165,6 +198,7 @@ export function kube(s: SimState, args: string[], seed: Seed): string {
   const key = type + "/" + name;
   const data = s.resources[key];
   const status = () => seed.status?.(s) ?? "";
+  const events = () => seed.events?.(s) ?? [];
   const apply = (body: Resource, strategic = false) => {
     if (!data) fail(key + " not found");
     validate(body);
@@ -184,6 +218,7 @@ export function kube(s: SimState, args: string[], seed: Seed): string {
     if (type === "pod" && !rows.length) {
       const selector = flags.get("-l") ?? flags.get("--selector");
       const lines: string[] = [];
+      const described: string[] = [];
       for (const id of Object.keys(s.resources).filter((id) => id.startsWith("deploy/"))) {
         const labels = get(s, id, "spec.template.metadata.labels");
         const tags = isObject(labels) ? Object.entries(labels).map(([k, v]) => k + "=" + v) : [];
@@ -192,17 +227,47 @@ export function kube(s: SimState, args: string[], seed: Seed): string {
         const app = id.slice(7);
         const reason =
           status() || (String(container(s, app, "image")).includes("missing") ? "ImagePullBackOff" : "Running");
+        const nodeSelector = get(s, id, "spec.template.spec.nodeSelector");
+        const selectors = isObject(nodeSelector) ? Object.entries(nodeSelector).map(([k, v]) => k + "=" + v) : [];
+        const containers = get(s, id, "spec.template.spec.containers");
+        const containerList = Array.isArray(containers) ? containers.filter(isObject) : [];
         for (let i = 0; i < Math.min(replicas, 20); i++) {
           const pod = app + "-" + i;
           if (name && name !== pod) continue;
-          lines.push(
-            pod + "   " + (reason.startsWith(pod) ? reason.slice(pod.length).trim() : reason) + "   " + tags.join(","),
-          );
+          const podStatus = reason.startsWith(pod) ? reason.slice(pod.length).trim() : reason;
+          lines.push(pod + "   " + podStatus + "   " + tags.join(","));
+          if (op === "describe") {
+            const podEvents = events().filter((e) => e.object === "pod/" + pod);
+            const block = [
+              "Name:             " + pod,
+              "Namespace:        " + ns,
+              "Status:           " + podStatus,
+              "Labels:           " + (tags.length ? tags.join(",") : "<none>"),
+              "Node-Selectors:   " + (selectors.length ? selectors.join(",") : "<none>"),
+              "Containers:",
+            ];
+            for (const c of containerList) {
+              block.push("  " + String(c.name ?? app) + ":");
+              block.push("    Image:        " + String(c.image ?? ""));
+              const reqs = isObject(c.resources) && isObject(c.resources.requests) ? c.resources.requests : null;
+              if (reqs && Object.keys(reqs).length) {
+                block.push("    Requests:");
+                for (const [rk, rv] of Object.entries(reqs)) block.push("      " + rk + ":        " + String(rv));
+              }
+            }
+            block.push(formatDescribeEvents(podEvents));
+            described.push(block.join("\n"));
+          }
         }
       }
+      if (op === "describe" && described.length) return described.join("\n\n");
       if (lines.length) return "NAME   STATUS   LABELS\n" + lines.join("\n");
     }
-    if ((type === "events" || type === "event") && !rows.length && status()) return status();
+    if (type === "event" && !rows.length) {
+      const evs = events();
+      if (evs.length) return out === "json" || out === "yaml" ? JSON.stringify({ items: evs }, null, 2) : formatEventsTable(evs);
+      if (status()) return status();
+    }
     if (!rows.length) fail((name ? key : type) + " not found in " + ns);
     if (out === "name") return rows.map(([id]) => id).join("\n");
     const items = rows.map(([id, r]) => ({

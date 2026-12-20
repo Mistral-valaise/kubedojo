@@ -38,11 +38,17 @@ function createLab(seed: Seed): Lab {
     commands,
     initial: () => initial(seed),
     run: (s, line) => run(s, line, seed, commands),
-    checks: (s) => seed.criteria.map(([label, explain, test]) => ({ label, explain, passed: test(s) })),
+    checks: (s) =>
+      seed.criteria.map(([label, explain, test]) => ({
+        label,
+        explain: typeof explain === "function" ? explain(s) : explain,
+        passed: test(s),
+      })),
     diagram: (s) =>
       seed.criteria.map(([label, explain, test, detail]) => {
         const ok = test(s);
-        return { label, ok, detail: (detail?.(s) ?? (ok ? "Verified · " : "Pending · ") + explain).slice(0, 256) };
+        const note = typeof explain === "function" ? explain(s) : explain;
+        return { label, ok, detail: (detail?.(s) ?? (ok ? "Verified · " : "Pending · ") + note).slice(0, 256) };
       }),
   };
 }
