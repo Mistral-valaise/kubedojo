@@ -55,7 +55,7 @@ jobs:
           ignore-unfixed: true
           format: sarif
           output: trivy-fs.sarif
-      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      - uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: trivy-fs.sarif
           category: trivy-fs
@@ -104,7 +104,7 @@ jobs:
           ignore-unfixed: true
           format: sarif
           output: trivy-image.sarif
-      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      - uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: trivy-image.sarif
           category: trivy-image
@@ -153,7 +153,7 @@ jobs:
       # Advisory SARIF report only: the terminal image bundles upstream
       # prebuilt CLIs (kubectl, helm, kustomize) whose embedded Go stdlib
       # versions are controlled by upstream Kubernetes releases.
-      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      - uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: trivy-terminal-image.sarif
           category: trivy-terminal-image
