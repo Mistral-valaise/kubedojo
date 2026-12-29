@@ -276,6 +276,11 @@ func NewManager(c Config) (*Manager, error) {
 			s.Status, s.Error = StatusError, interrupted
 		}
 		for _, q := range s.Questions {
+			// Older stored results may contain unredacted diagnostics. Protect
+			// reads and future saves without rewriting the store on startup.
+			if q.Last != nil {
+				q.Last.Checks = checker.SanitizedChecks(q.Last.Checks)
+			}
 			if q.Status == "preparing" {
 				q.Status, q.Error = "error", interrupted
 			}
