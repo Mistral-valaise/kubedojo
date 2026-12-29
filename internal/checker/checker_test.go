@@ -291,3 +291,66 @@ func TestDescribeKeepsLineBreaks(t *testing.T) {
 		t.Errorf("two lines: %q", got)
 	}
 }
+
+func TestObservedOutputRedactedWithoutChangingScore(t *testing.T) {
+	// Synthetic fixtures only. The matcher must receive the raw output even
+	// though its diagnostic representation is redacted.
+	const password = "training-canary-pass phrase"
+	const pemBody = "training-canary-pem"
+	const token = "training-canary-token"
+	jwt := "eyJ" + strings.Repeat("x", 12) + "." + strings.Repeat("y", 12) + "." + strings.Repeat("z", 12)
+	apiKey := "sk-" + strings.Repeat("x", 24)
+	stdout := "password=\"" + password + "\"\n" +
+		"-----BEGIN PRIVATE KEY-----\n" + pemBody + "\n-----END PRIVATE KEY-----\n" + jwt + "\n" + apiKey
+	q := &catalog.Question{ID: "q", Points: 3, Checks: []*catalog.Check{
+		chk("pass", &catalog.Expect{Matches: `^password="training-canary-[^"]+"`}),
+		chk("mismatch", &catalog.Expect{Equals: ptr("never")}),
+		chk("exit", nil),
+	}}
+	res := Run(context.Background(), q, func(_ context.Context, _, script string) (sandbox.ExecResult, error) {
+		out := sandbox.ExecResult{Stdout: stdout, Stderr: "token=" + token}
+		if script == "exit\n" {
+			out.ExitCode = 1
+			out.Stderr = "" // exercise the stdout fallback
+		}
+		return out, nil
+	})
+	if res.Score != 1 || !res.Checks[0].Passed || res.Checks[1].Passed || res.Checks[2].Passed {
+		t.Fatalf("unexpected score or pass status: %d", res.Score)
+	}
+	for _, c := range res.Checks {
+		debug := c.Observed + c.Stderr
+		for _, leak := range []string{password, pemBody, token, jwt, apiKey} {
+			if strings.Contains(debug, leak) {
+				t.Errorf("check %s: synthetic credential remains in diagnostic", c.ID)
+			}
+		}
+		if !strings.Contains(debug, "[redacted]") {
+			t.Errorf("check %s: missing redaction marker", c.ID)
+		}
+	}
+}
+
+func TestObservedRedactsBeforeClipping(t *testing.T) {
+	// A credential spanning the clipping boundary must not leave a prefix.
+	stdout := strings.Repeat("x", 575) + "\npassword=" + strings.Repeat("training-canary", 80)
+	q := &catalog.Question{ID: "q", Points: 1, Checks: []*catalog.Check{chk("pass", nil)}}
+	res := Run(context.Background(), q, func(context.Context, string, string) (sandbox.ExecResult, error) {
+		return sandbox.ExecResult{Stdout: stdout}, nil
+	})
+	got := res.Checks[0].Observed
+	if !res.Passed || strings.Contains(got, "training-canary") || !strings.Contains(got, "[redacted]") {
+		t.Fatal("expected a passing check with the credential redacted before clipping")
+	}
+}
+
+func TestSanitizedChecksDoesNotMutateSource(t *testing.T) {
+	original := []CheckResult{{Passed: true, Points: 2, Observed: `{"password": "training-canary with spaces"}`, Stderr: "token=training-canary"}}
+	safe := SanitizedChecks(original)
+	if !safe[0].Passed || safe[0].Points != 2 || strings.Contains(safe[0].Observed+safe[0].Stderr, "training-canary") {
+		t.Fatal("unexpected sanitized result")
+	}
+	if !strings.Contains(original[0].Observed, "training-canary") || safe[0] != SanitizedChecks(safe)[0] {
+		t.Fatal("sanitization must leave its source unchanged and be idempotent")
+	}
+}

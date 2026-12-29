@@ -29,7 +29,7 @@ type CheckResult struct {
 	Explain  string `json:"explain"`
 	Command  string `json:"command"`
 	// Debug data: how the command ended, on which machine, and how long the
-	// grader waited. Stderr is clipped and has credentials redacted.
+	// grader waited. Observed output and stderr are clipped and redacted.
 	On         string `json:"on"`
 	ExitCode   int    `json:"exitCode"`
 	Stderr     string `json:"stderr,omitempty"`
@@ -155,7 +155,7 @@ func RunSettled(ctx context.Context, q *catalog.Question, run Runner, settle tim
 // every few seconds, and a span per check and round would bury the trace. The
 // caller records the round instead.
 func Recheck(ctx context.Context, q *catalog.Question, run Runner, prev Result) Result {
-	res := Result{QuestionID: q.ID, Max: q.Points, At: time.Now().UTC(), Checks: append([]CheckResult(nil), prev.Checks...)}
+	res := Result{QuestionID: q.ID, Max: q.Points, At: time.Now().UTC(), Checks: SanitizedChecks(prev.Checks)}
 	for i, c := range q.Checks {
 		if i >= len(res.Checks) || res.Checks[i].Passed || ctx.Err() != nil {
 			continue
@@ -303,7 +303,7 @@ func attempt(ctx context.Context, c *catalog.Check, run Runner) CheckResult {
 		return cr
 	}
 	if err != nil {
-		cr.Observed = graderError + Redact(err.Error())
+		cr.Observed = graderError + clip(Redact(err.Error()))
 		return cr
 	}
 	stdout := strings.TrimSpace(out.Stdout)
@@ -347,10 +347,11 @@ func attempt(ctx context.Context, c *catalog.Check, run Runner) CheckResult {
 	if stdout == "" {
 		cr.Observed = "(empty)"
 	} else {
-		cr.Observed = clip(stdout)
+		// Grade the raw output, but expose only sanitized diagnostics.
+		cr.Observed = clip(Redact(stdout))
 	}
 	if !ok && why != "" {
-		cr.Observed += "\n→ " + why
+		cr.Observed += "\n→ " + Redact(why)
 	}
 	return cr
 }
@@ -368,15 +369,35 @@ var redactions = []*regexp.Regexp{
 	regexp.MustCompile(`\bsk-[A-Za-z0-9_-]{20,}`),
 }
 
-var keyValueRe = regexp.MustCompile(`(?i)\b([a-z0-9_.-]*(password|passwd|secret|token|api[_-]?key|client-key-data|private[_-]?key)[a-z0-9_.-]*)("?\s*[:=]\s*"?)([^\s"',;]+)`)
+const credentialKey = `(?i)\b([a-z0-9_.-]*(password|passwd|secret|token|api[_-]?key|client-key-data|private[_-]?key)[a-z0-9_.-]*)("?[ \t]*[:=][ \t]*)`
 
-// Redact removes credentials from grader debug output before it is stored or
-// shown: the stderr of a check may quote a kubeconfig, a token or a key.
+var (
+	doubleQuotedValueRe = regexp.MustCompile(credentialKey + `"(?:\\.|[^"\\\r\n])*(?:"|$)`)
+	singleQuotedValueRe = regexp.MustCompile(credentialKey + `\x27[^\x27\r\n]*(?:\x27|$)`)
+	keyValueRe          = regexp.MustCompile(credentialKey + `[^\s"\x27,;]+`)
+)
+
+// Redact masks recognizable credentials in grader debug output before it is
+// stored or shown. This is best-effort, not a general secret detector.
 func Redact(s string) string {
 	for _, re := range redactions {
 		s = re.ReplaceAllString(s, "[redacted]")
 	}
+	s = doubleQuotedValueRe.ReplaceAllString(s, `${1}${3}"[redacted]"`)
+	s = singleQuotedValueRe.ReplaceAllString(s, `${1}${3}'[redacted]'`)
 	return keyValueRe.ReplaceAllString(s, "${1}${3}[redacted]")
+}
+
+// SanitizedChecks returns a copy with observed output and stderr redacted.
+// This also protects results written by older versions when reading them back.
+// Grading metadata is left unchanged.
+func SanitizedChecks(checks []CheckResult) []CheckResult {
+	out := append([]CheckResult(nil), checks...)
+	for i := range out {
+		out[i].Observed = Redact(out[i].Observed)
+		out[i].Stderr = Redact(out[i].Stderr)
+	}
+	return out
 }
 
 func clip(s string) string {

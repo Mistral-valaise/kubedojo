@@ -178,9 +178,9 @@ func (s *Service) promptContext(v *session.Session, q *catalog.Question, qs *ses
 	if qs.Last != nil {
 		pc.Checks = &ai.PromptChecks{Score: qs.Last.Score, Max: qs.Last.Max, Passed: qs.Last.Passed}
 		if len(qs.Last.Checks) > 0 {
-			// The result is what the learner sees: clipped and with
-			// credentials redacted by the checker.
-			raw, _ := json.MarshalIndent(qs.Last.Checks, "", "  ")
+			// Redact again before JSON encoding: a session may contain
+			// a check result from an older server version.
+			raw, _ := json.MarshalIndent(checker.SanitizedChecks(qs.Last.Checks), "", "  ")
 			pc.Checks.JSON = string(raw)
 		} else if qs.Last.Passed {
 			pc.Checks.JSON = "The answer was graded as correct."
