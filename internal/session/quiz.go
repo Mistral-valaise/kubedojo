@@ -204,6 +204,11 @@ func (m *Manager) checkChoice(ctx context.Context, s *Session, q *catalog.Questi
 // The grading is the span exam.grade, as for an exam with a sandbox. Its
 // questions are graded in memory and get no spans of their own.
 func (m *Manager) finishQuiz(ctx context.Context, s *Session) error {
+	s.op.Lock()
+	defer s.op.Unlock()
+	if err := m.cleanupConflict(s); err != nil {
+		return err
+	}
 	t := m.cat.Tracks[s.Track]
 	m.mu.Lock()
 	if s.Mode != ModeExam || s.Status != StatusRunning {

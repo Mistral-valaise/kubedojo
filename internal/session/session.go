@@ -291,8 +291,9 @@ func NewManager(c Config) (*Manager, error) {
 		}
 		m.byID[s.ID] = s
 	}
-	m.work.Add(1)
+	m.work.Add(2)
 	go m.clock()
+	go m.cleanupLoop()
 	return m, nil
 }
 
@@ -383,6 +384,9 @@ func (m *Manager) Running() int {
 	defer m.mu.Unlock()
 	n := 0
 	for _, s := range m.byID {
+		if s.CleanupPending || s.Status == StatusDestroyed {
+			continue
+		}
 		if s.Status == StatusProvisioning || s.Status == StatusGrading {
 			n++
 			continue
@@ -443,14 +447,10 @@ func (m *Manager) clock() {
 	t := time.NewTicker(3 * time.Second)
 	defer t.Stop()
 	m.reconcile()
-	m.retryCleanup()
 	for tick := 1; ; tick++ {
 		// Every five minutes.
 		if tick%100 == 0 {
 			m.reconcile()
-		}
-		if tick%20 == 0 {
-			m.retryCleanup()
 		}
 		select {
 		case <-m.stopCh:
@@ -494,6 +494,22 @@ func (m *Manager) clock() {
 	}
 }
 
+// cleanupLoop stays separate from the exam clock: a slow cleanup must not
+// prevent exam deadline processing. One worker bounds cleanup concurrency.
+func (m *Manager) cleanupLoop() {
+	defer m.work.Done()
+	t := time.NewTicker(time.Minute)
+	defer t.Stop()
+	for {
+		m.retryCleanup()
+		select {
+		case <-m.stopCh:
+			return
+		case <-t.C:
+		}
+	}
+}
+
 // retryCleanup retries only sessions explicitly marked for cleanup in the store.
 func (m *Manager) retryCleanup() {
 	m.mu.Lock()
@@ -505,6 +521,11 @@ func (m *Manager) retryCleanup() {
 	}
 	m.mu.Unlock()
 	for _, id := range pending {
+		select {
+		case <-m.stopCh:
+			return
+		default:
+		}
 		if m.base.Err() != nil {
 			return
 		}
@@ -1492,9 +1513,11 @@ func (m *Manager) persistCleanup(s *Session, status, message string, pending boo
 // Destroy tears the sandbox down. A failed operation retains its session and
 // ownership until every applicable cleanup step succeeds; retries never Acquire.
 func (m *Manager) Destroy(ctx context.Context, id string) (err error) {
-	s, err := m.get(id)
-	if err != nil {
-		return err
+	m.mu.Lock()
+	s := m.byID[id]
+	m.mu.Unlock()
+	if s == nil {
+		return ErrNotFound
 	}
 	s.op.Lock()
 	defer s.op.Unlock()

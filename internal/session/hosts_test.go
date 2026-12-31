@@ -341,9 +341,31 @@ func TestDestroyFailureKeepsRetryAnchor(t *testing.T) {
 			if hosts.count() != before {
 				t.Fatal("cleanup acquired a new host")
 			}
+			if err := next.Destroy(ctx, sid); err != nil {
+				t.Fatalf("repeat cleanup of completed session: %v", err)
+			}
 			if raws, err := st.LoadSessions(); err != nil || len(raws) != 0 {
 				t.Fatalf("cleanup did not persist completion: %d, %v", len(raws), err)
 			}
 		})
+	}
+}
+
+func TestDestroyDoesNotTouchResourcesWithoutDurableMarker(t *testing.T) {
+	hosts := &pods{exists: map[string]bool{}}
+	mgr, drv, st, sid := hosted(t, hosts)
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := mgr.Destroy(context.Background(), sid); err == nil {
+		t.Fatal("Destroy succeeded without durable state")
+	}
+	if len(drv.Destroyed) != 0 {
+		t.Fatal("driver destroyed resources without a durable retry marker")
+	}
+	hosts.mu.Lock()
+	defer hosts.mu.Unlock()
+	if !hosts.exists[sid] || len(hosts.released) != 0 {
+		t.Fatal("host was released without a durable retry marker")
 	}
 }
