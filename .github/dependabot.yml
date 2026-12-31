@@ -6,42 +6,47 @@ updates:
     directory: /
     schedule: {interval: weekly, day: monday, time: '09:00', timezone: Europe/Berlin}
     cooldown: {default-days: 7, semver-major-days: 30, semver-minor-days: 7, semver-patch-days: 7}
-    open-pull-requests-limit: 1
+    open-pull-requests-limit: 3
     commit-message: {prefix: chore, include: scope}
     groups:
-      go: {update-types: [minor, patch]}
+      go-patch: {update-types: [patch]}
+      go-minor: {update-types: [minor]}
   - package-ecosystem: gomod
     directory: /tools/obslint
     schedule: {interval: weekly, day: monday, time: '09:00', timezone: Europe/Berlin}
     cooldown: {default-days: 7, semver-major-days: 30, semver-minor-days: 7, semver-patch-days: 7}
-    open-pull-requests-limit: 1
+    open-pull-requests-limit: 3
     commit-message: {prefix: chore, include: scope}
     groups:
-      obslint: {update-types: [minor, patch]}
+      obslint-patch: {update-types: [patch]}
+      obslint-minor: {update-types: [minor]}
   - package-ecosystem: npm
     directory: /web
     schedule: {interval: weekly, day: monday, time: '09:00', timezone: Europe/Berlin}
     cooldown: {default-days: 7, semver-major-days: 30, semver-minor-days: 7, semver-patch-days: 7}
-    open-pull-requests-limit: 1
+    open-pull-requests-limit: 3
     commit-message: {prefix: chore, include: scope}
     groups:
-      web: {update-types: [minor, patch]}
+      web-patch: {update-types: [patch]}
+      web-minor: {update-types: [minor]}
   - package-ecosystem: github-actions
     directory: /
     schedule: {interval: weekly, day: monday, time: '09:00', timezone: Europe/Berlin}
     cooldown: {default-days: 7}
-    open-pull-requests-limit: 1
+    open-pull-requests-limit: 3
     commit-message: {prefix: chore, include: scope}
     groups:
-      actions: {patterns: ["*"]}
+      actions-patch: {patterns: ["*"], update-types: [patch]}
+      actions-minor: {patterns: ["*"], update-types: [minor]}
   - package-ecosystem: docker
     directories: [/, /images/linux, /images/node, /images/sandbox-host, /images/terminal]
     schedule: {interval: weekly, day: monday, time: '09:00', timezone: Europe/Berlin}
     cooldown: {default-days: 7}
-    open-pull-requests-limit: 1
+    open-pull-requests-limit: 3
     commit-message: {prefix: chore, include: scope}
     groups:
-      docker-images: {patterns: ['*'], update-types: [minor, patch]}
+      docker-images-patch: {patterns: ['*'], update-types: [patch]}
+      docker-images-minor: {patterns: ['*'], update-types: [minor]}
     ignore:
       # The Go version of the build image follows go.mod, which CI tests with.
       # A new Go release is a deliberate change of both, not of the image alone.
@@ -51,7 +56,8 @@ updates:
     directory: /tools/semantic-release
     schedule: {interval: weekly, day: monday, time: '09:00', timezone: Europe/Berlin}
     cooldown: {default-days: 7, semver-major-days: 30, semver-minor-days: 7, semver-patch-days: 7}
-    open-pull-requests-limit: 1
+    open-pull-requests-limit: 3
     commit-message: {prefix: chore, include: scope}
     groups:
-      release-tooling: {update-types: [minor, patch]}
+      release-tooling-patch: {update-types: [patch]}
+      release-tooling-minor: {update-types: [minor]}
