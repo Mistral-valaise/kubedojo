@@ -4,7 +4,7 @@
 #
 # Build with `make sandbox-host` (it exports the three images next to this file).
 # Pinned by digest: the entrypoint relies on how this image starts dockerd.
-FROM docker:29.10.1-dind@sha256:788c403e819858c41171119a6fa32ac79431d3ea5b50596a9712a5a7db5a1679
+FROM docker:29.10.2-dind@sha256:2e5afaf0dca61bfd7da2939d4d446772b9fdcd2f9da0d18a4613d4a454dfb30c
 COPY node.tar terminal.tar linux.tar /images/
 COPY entrypoint.sh /usr/local/bin/kubedojo-sandbox-host
 RUN chmod 0755 /usr/local/bin/kubedojo-sandbox-host
