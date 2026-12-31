@@ -111,7 +111,7 @@ func (m *Manager) newQuizExam(t *catalog.Track, opt ExamOptions, picked []*catal
 // allowed while the answer can still change the grade: in practice until the
 // question is revealed, in an exam while the timer runs.
 func (m *Manager) Answer(id, qid string, answer []string) error {
-	s, err := m.get(id)
+	s, err := m.getWork(id)
 	if err != nil {
 		return err
 	}
@@ -204,6 +204,11 @@ func (m *Manager) checkChoice(ctx context.Context, s *Session, q *catalog.Questi
 // The grading is the span exam.grade, as for an exam with a sandbox. Its
 // questions are graded in memory and get no spans of their own.
 func (m *Manager) finishQuiz(ctx context.Context, s *Session) error {
+	s.op.Lock()
+	defer s.op.Unlock()
+	if err := m.cleanupConflict(s); err != nil {
+		return err
+	}
 	t := m.cat.Tracks[s.Track]
 	m.mu.Lock()
 	if s.Mode != ModeExam || s.Status != StatusRunning {

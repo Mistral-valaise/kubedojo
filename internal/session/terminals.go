@@ -202,7 +202,7 @@ func (m *Manager) Terminals(id string) int { return m.terms.count(id) }
 // out, why it ended) and a sample of the duration, both in the trace of that
 // span. Close it with CloseTerminal to name the reason.
 func (m *Manager) Attach(ctx context.Context, id string, cols, rows uint) (_ sandbox.TTY, err error) {
-	s, err := m.get(id)
+	s, err := m.getWork(id)
 	if err != nil {
 		return nil, err
 	}
