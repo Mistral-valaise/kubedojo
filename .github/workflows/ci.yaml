@@ -154,6 +154,7 @@ jobs:
     if: ${{ !startsWith(github.ref, 'refs/tags/') || inputs.content }}
     outputs:
       matrix: ${{ steps.filter.outputs.matrix }}
+      nightly_matrix: ${{ steps.filter.outputs.nightly_matrix }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {fetch-depth: 0}
@@ -163,9 +164,12 @@ jobs:
           ALL: ${{ contains(github.event.pull_request.labels.*.name, 'content') }}
           EVENT: ${{ github.event_name }}
         run: |
-          matrix=$(.github/content-matrix.sh)
+          python3 -m unittest discover -s .github -p test_proof_shards.py
+          matrix=$(.github/content-matrix.sh | python3 .github/proof_shards.py plan)
+          nightly_matrix=$(python3 .github/proof_shards.py nightly)
           echo "$matrix"
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "nightly_matrix=$nightly_matrix" >> "$GITHUB_OUTPUT"
 
   # Proves questions against real clusters: unsolved fails, the reference
   # solution passes, the grade is stable, variants get the declared grade.
@@ -222,17 +226,51 @@ jobs:
       - run: make go
       - env:
           QUESTIONS: ${{ matrix.questions }}
-        run: ./bin/kubedojo content test --track ${{ matrix.track }} ${QUESTIONS:+--question "$QUESTIONS"} --quick --report content-${{ matrix.track }}.json
+        run: |
+          ./bin/kubedojo content test --track ${{ matrix.track }} --question "$QUESTIONS" --quick --report content-${{ matrix.track }}-${{ matrix.shard }}.json
+          python3 .github/proof_shards.py verify --track ${{ matrix.track }} --questions "$QUESTIONS" --report content-${{ matrix.track }}-${{ matrix.shard }}.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: content-report-${{ matrix.track }}
-          path: content-${{ matrix.track }}.json
+          name: content-report-${{ matrix.track }}-${{ matrix.shard }}
+          path: content-${{ matrix.track }}-${{ matrix.shard }}.json
           if-no-files-found: warn
 
-  # The expensive proofs: every question twice with a reset in between (flaky
-  # checks, leftovers), and all questions of a track together graded as an exam.
+  # Repeat each question twice with reset and variants; shard only independent
+  # per-question proofs. The complete track exam remains a separate job.
   content-nightly:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    needs: [changes]
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.changes.outputs.nightly_matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: {go-version-file: go.mod}
+      # A track without a cluster (linux) needs neither kind nor the sysctl;
+      # both are harmless there, and `make images` builds its image too.
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with: {install_only: true, version: v0.33.0}
+      - run: sudo sysctl -w fs.inotify.max_user_instances=1024 fs.inotify.max_user_watches=1048576
+      - run: make images go
+      - env:
+          QUESTIONS: ${{ matrix.questions }}
+        run: |
+          ./bin/kubedojo content test --track ${{ matrix.track }} --question "$QUESTIONS" --repeat 2 --report repeat-${{ matrix.track }}-${{ matrix.shard }}.json
+          python3 .github/proof_shards.py verify --track ${{ matrix.track }} --questions "$QUESTIONS" --report repeat-${{ matrix.track }}-${{ matrix.shard }}.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: content-nightly-${{ matrix.track }}-${{ matrix.shard }}
+          path: repeat-${{ matrix.track }}-${{ matrix.shard }}.json
+          if-no-files-found: warn
+
+  # One full exam per track, preserving the shared-cluster conflict check.
+  content-exam-nightly:
     runs-on: ubuntu-latest
     timeout-minutes: 150
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -250,12 +288,11 @@ jobs:
         with: {install_only: true, version: v0.33.0}
       - run: sudo sysctl -w fs.inotify.max_user_instances=1024 fs.inotify.max_user_watches=1048576
       - run: make images go
-      - run: ./bin/kubedojo content test --track ${{ matrix.track }} --repeat 2 --report repeat-${{ matrix.track }}.json
       - run: ./bin/kubedojo content test --track ${{ matrix.track }} --exam --report exam-${{ matrix.track }}.json
         if: always()
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: content-nightly-${{ matrix.track }}
-          path: "*-${{ matrix.track }}.json"
+          name: content-exam-nightly-${{ matrix.track }}
+          path: exam-${{ matrix.track }}.json
           if-no-files-found: warn
