@@ -111,7 +111,7 @@ func (m *Manager) newQuizExam(t *catalog.Track, opt ExamOptions, picked []*catal
 // allowed while the answer can still change the grade: in practice until the
 // question is revealed, in an exam while the timer runs.
 func (m *Manager) Answer(id, qid string, answer []string) error {
-	s, err := m.get(id)
+	s, err := m.getWork(id)
 	if err != nil {
 		return err
 	}

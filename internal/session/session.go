@@ -99,6 +99,7 @@ type Session struct {
 	Keys            sandbox.KeyPair   `json:"keys"`
 	Owner           string            `json:"owner,omitempty"`
 	TouchedAt       time.Time         `json:"touchedAt"`
+	CleanupPending  bool              `json:"cleanupPending,omitempty"`
 
 	op sync.Mutex // serialises long sandbox operations of this session
 }
@@ -400,6 +401,9 @@ func (m *Manager) Running() int {
 // the sandbox to be there already. It never creates one: in hosted mode that
 // would be an empty Pod without the clusters the session believes it has.
 func (m *Manager) existing(ctx context.Context, s *Session) (dockerhost.Host, error) {
+	if err := m.cleanupConflict(s); err != nil {
+		return dockerhost.Host{}, err
+	}
 	host, ok, err := m.hosts.Lookup(ctx, s.ID)
 	if err != nil {
 		return dockerhost.Host{}, err
@@ -439,10 +443,14 @@ func (m *Manager) clock() {
 	t := time.NewTicker(3 * time.Second)
 	defer t.Stop()
 	m.reconcile()
+	m.retryCleanup()
 	for tick := 1; ; tick++ {
 		// Every five minutes.
 		if tick%100 == 0 {
 			m.reconcile()
+		}
+		if tick%20 == 0 {
+			m.retryCleanup()
 		}
 		select {
 		case <-m.stopCh:
@@ -455,7 +463,7 @@ func (m *Manager) clock() {
 				if s.Status == StatusRunning && s.Deadline != nil && now.After(*s.Deadline) {
 					due = append(due, s.ID)
 				}
-				if m.ttl > 0 && s.Status != StatusDestroyed && s.Status != StatusRunning &&
+				if m.ttl > 0 && !s.CleanupPending && s.Status != StatusDestroyed && s.Status != StatusRunning &&
 					s.Status != StatusProvisioning && s.Status != StatusGrading && now.Sub(s.TouchedAt) > m.ttl {
 					idle = append(idle, s.ID)
 				}
@@ -464,7 +472,9 @@ func (m *Manager) clock() {
 			for _, id := range idle {
 				m.log.InfoContext(m.base, "removing idle sandbox", "session", id)
 				ctx, cancel := context.WithTimeout(m.base, 5*time.Minute)
-				_ = m.Destroy(ctx, id)
+				if err := m.Destroy(ctx, id); err != nil {
+					m.log.WarnContext(ctx, "idle cleanup failed", "session", id, "err", err)
+				}
 				cancel()
 			}
 			for _, id := range due {
@@ -481,6 +491,28 @@ func (m *Manager) clock() {
 				}
 			}
 		}
+	}
+}
+
+// retryCleanup retries only sessions explicitly marked for cleanup in the store.
+func (m *Manager) retryCleanup() {
+	m.mu.Lock()
+	var pending []string
+	for _, s := range m.byID {
+		if s.CleanupPending {
+			pending = append(pending, s.ID)
+		}
+	}
+	m.mu.Unlock()
+	for _, id := range pending {
+		if m.base.Err() != nil {
+			return
+		}
+		ctx, cancel := context.WithTimeout(m.base, 5*time.Minute)
+		if err := m.Destroy(ctx, id); err != nil && !errors.Is(err, ErrNotFound) {
+			m.log.WarnContext(ctx, "retry sandbox cleanup", "session", id, "err", err)
+		}
+		cancel()
 	}
 }
 
@@ -542,6 +574,28 @@ func (m *Manager) get(id string) (*Session, error) {
 	return s, nil
 }
 
+// cleanupConflict prevents a deleted or pending-cleanup session from being
+// reused, including work queued before Destroy acquired the operation lock.
+func (m *Manager) cleanupConflict(s *Session) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if s.Status == StatusDestroyed || s.CleanupPending {
+		return fmt.Errorf("%w: session cleanup is pending or complete", ErrConflict)
+	}
+	return nil
+}
+
+func (m *Manager) getWork(id string) (*Session, error) {
+	s, err := m.get(id)
+	if err != nil {
+		return nil, err
+	}
+	if err := m.cleanupConflict(s); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
 func (m *Manager) newAlias(track string) string {
 	used := map[string]bool{}
 	for _, s := range m.byID {
@@ -588,6 +642,9 @@ func (m *Manager) PracticeContext(ctx context.Context, track, owner string) (_ *
 	defer m.mu.Unlock()
 	for _, s := range m.byID {
 		if s.Mode == ModePractice && s.Track == track && s.Owner == owner && s.Status != StatusDestroyed {
+			if s.CleanupPending {
+				return nil, fmt.Errorf("%w: session cleanup is pending", ErrConflict)
+			}
 			sp.Set(span.String("kubedojo.session.id", s.ID), span.Bool("kubedojo.session.created", false))
 			return s, nil
 		}
@@ -734,6 +791,9 @@ func pickQuestions(t *catalog.Track, n int, driver string) []*catalog.Question {
 func (m *Manager) provisionExam(ctx context.Context, s *Session, t *catalog.Track) {
 	s.op.Lock()
 	defer s.op.Unlock()
+	if m.cleanupConflict(s) != nil {
+		return
+	}
 	ctx, cancel := context.WithTimeout(ctx, 25*time.Minute)
 	defer cancel()
 	ctx, sp := m.span(ctx, "exam.provision", s, span.Int("kubedojo.exam.questions", len(s.Questions)))
@@ -914,7 +974,7 @@ func (m *Manager) Prepare(id, qid string, reset bool) error {
 // PrepareContext is Prepare for a request: the work belongs to the trace of
 // ctx. It is not cancelled with ctx.
 func (m *Manager) PrepareContext(ctx context.Context, id, qid string, reset bool) error {
-	s, err := m.get(id)
+	s, err := m.getWork(id)
 	if err != nil {
 		return err
 	}
@@ -930,6 +990,10 @@ func (m *Manager) PrepareContext(ctx context.Context, id, qid string, reset bool
 		return m.prepareChoice(s, q, reset)
 	}
 	m.mu.Lock()
+	if s.CleanupPending || s.Status == StatusDestroyed {
+		m.mu.Unlock()
+		return fmt.Errorf("%w: session cleanup is pending or complete", ErrConflict)
+	}
 	qs := s.q(qid)
 	if qs == nil {
 		qs = &QState{ID: qid}
@@ -956,6 +1020,9 @@ func (m *Manager) PrepareContext(ctx context.Context, id, qid string, reset bool
 		defer m.work.Done()
 		s.op.Lock()
 		defer s.op.Unlock()
+		if m.cleanupConflict(s) != nil {
+			return
+		}
 		ctx, cancel := context.WithTimeout(bg, 15*time.Minute)
 		defer cancel()
 		var err error
@@ -1073,7 +1140,7 @@ func (m *Manager) Check(ctx context.Context, id, qid string) (*checker.Result, e
 // span fails when the question could not be graded: it is not ready, its
 // sandbox is gone, or a check could not be evaluated.
 func (m *Manager) CheckOnce(ctx context.Context, id, qid string, once func(*catalog.Check) bool) (_ *checker.Result, err error) {
-	s, err := m.get(id)
+	s, err := m.getWork(id)
 	if err != nil {
 		return nil, err
 	}
@@ -1121,7 +1188,7 @@ func (m *Manager) CheckOnce(ctx context.Context, id, qid string, once func(*cata
 
 // Start begins the exam timer.
 func (m *Manager) Start(id string) error {
-	s, err := m.get(id)
+	s, err := m.getWork(id)
 	if err != nil {
 		return err
 	}
@@ -1139,7 +1206,7 @@ func (m *Manager) Start(id string) error {
 
 // Finish grades every question of an exam and produces the report.
 func (m *Manager) Finish(ctx context.Context, id string) error {
-	s, err := m.get(id)
+	s, err := m.getWork(id)
 	if err != nil {
 		return err
 	}
@@ -1177,6 +1244,9 @@ func (m *Manager) Finish(ctx context.Context, id string) error {
 		defer m.work.Done()
 		s.op.Lock()
 		defer s.op.Unlock()
+		if m.cleanupConflict(s) != nil {
+			return
+		}
 		ctx, cancel := context.WithTimeout(bg, 20*time.Minute)
 		defer cancel()
 		ctx, sp := m.span(ctx, "exam.grade", s, span.Int("kubedojo.exam.questions", len(s.Questions)))
@@ -1360,7 +1430,7 @@ func (m *Manager) conclude(ctx context.Context, s *Session, t *catalog.Track, re
 
 // Patch updates candidate-owned fields of a question.
 func (m *Manager) Patch(id, qid string, flagged *bool, note *string) error {
-	s, err := m.get(id)
+	s, err := m.getWork(id)
 	if err != nil {
 		return err
 	}
@@ -1383,7 +1453,7 @@ func (m *Manager) Patch(id, qid string, flagged *bool, note *string) error {
 // Reveal records that a hint (n>0) or the solution (n==0) was opened and
 // reports whether that is allowed right now.
 func (m *Manager) Reveal(id, qid string, hint int) error {
-	s, err := m.get(id)
+	s, err := m.getWork(id)
 	if err != nil {
 		return err
 	}
@@ -1405,39 +1475,60 @@ func (m *Manager) Reveal(id, qid string, hint int) error {
 	return nil
 }
 
-// Destroy tears the sandbox down.
-func (m *Manager) Destroy(ctx context.Context, id string) error {
+// persistCleanup changes cleanup state only if the write succeeds. In
+// particular, the retry anchor must be durable before teardown starts.
+func (m *Manager) persistCleanup(s *Session, status, message string, pending bool) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	prevStatus, prevError, prevPending := s.Status, s.Error, s.CleanupPending
+	s.Status, s.Error, s.CleanupPending = status, message, pending
+	if err := m.st.SaveSession(s.ID, s.Mode, s.Track, s.Status, s.CreatedAt, s); err != nil {
+		s.Status, s.Error, s.CleanupPending = prevStatus, prevError, prevPending
+		return fmt.Errorf("persist cleanup state: %w", err)
+	}
+	return nil
+}
+
+// Destroy tears the sandbox down. A failed operation retains its session and
+// ownership until every applicable cleanup step succeeds; retries never Acquire.
+func (m *Manager) Destroy(ctx context.Context, id string) (err error) {
 	s, err := m.get(id)
 	if err != nil {
 		return err
 	}
-	if m.sandboxless(s) {
-		// Nothing was created. Acquiring a host here would create one in hosted mode.
-		m.update(s, func() { s.Status = StatusDestroyed })
-		return nil
-	}
 	s.op.Lock()
 	defer s.op.Unlock()
+	m.mu.Lock()
+	destroyed := s.Status == StatusDestroyed
+	m.mu.Unlock()
+	if destroyed {
+		return nil
+	}
 	ctx, sp := m.span(ctx, "sandbox.destroy", s)
-	defer end(sp, nil)
-	// End the shells first: their slots are freed and the WebSockets close
-	// instead of waiting for a read error from a container that is gone.
+	defer func() { end(sp, err) }()
+	if err := m.persistCleanup(s, StatusError, "sandbox cleanup pending; retry scheduled", true); err != nil {
+		return err
+	}
+	if m.sandboxless(s) {
+		return m.persistCleanup(s, StatusDestroyed, "", false)
+	}
+
 	m.terms.closeAll(s.ID)
-	// Lookup, not Acquire: a sandbox that is already gone must not be
-	// created again just to be destroyed.
 	host, ok, err := m.hosts.Lookup(ctx, s.ID)
 	if err != nil {
-		m.log.WarnContext(ctx, "find sandbox", "session", s.ID, "err", err)
-	} else if ok {
-		if derr := m.drv.Destroy(ctx, host, s.ID, m.envs(s)); derr != nil {
-			m.log.WarnContext(ctx, "destroy sandbox", "session", s.ID, "err", derr)
+		return fmt.Errorf("find sandbox: %w", err)
+	}
+	if ok {
+		if err := m.drv.Destroy(ctx, host, s.ID, m.envs(s)); err != nil {
+			// Do not release the host on a driver failure: retry must still
+			// be able to locate the resources it owns.
+			return fmt.Errorf("destroy sandbox: %w", err)
 		}
 	}
-	if rerr := m.hosts.Release(ctx, s.ID); rerr != nil {
-		m.log.WarnContext(ctx, "release sandbox", "session", s.ID, "err", rerr)
+	if err := m.hosts.Release(ctx, s.ID); err != nil {
+		return fmt.Errorf("release sandbox: %w", err)
 	}
-	m.update(s, func() { s.Status = StatusDestroyed })
-	return nil
+	return m.persistCleanup(s, StatusDestroyed, "", false)
 }
 
 // View returns a deep copy that is safe to serialise (without secrets).
@@ -1519,7 +1610,7 @@ func (m *Manager) Capacity() (used, limit int) {
 // The command is the span sandbox.exec. Say what it is for with
 // WithExecPurpose on ctx; without that it counts as a diagnostic.
 func (m *Manager) Exec(ctx context.Context, id, qid, role, script string) (sandbox.ExecResult, error) {
-	s, err := m.get(id)
+	s, err := m.getWork(id)
 	if err != nil {
 		return sandbox.ExecResult{}, err
 	}
@@ -1537,7 +1628,7 @@ func (m *Manager) Exec(ctx context.Context, id, qid, role, script string) (sandb
 // machine of its environment, as the account the environment says solutions
 // use. `kubedojo content test` proves questions with it.
 func (m *Manager) Solve(ctx context.Context, id, qid, script string) (sandbox.ExecResult, error) {
-	s, err := m.get(id)
+	s, err := m.getWork(id)
 	if err != nil {
 		return sandbox.ExecResult{}, err
 	}

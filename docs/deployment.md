@@ -438,3 +438,8 @@ helm rollback kubedojo -n kubedojo        # back to the previous revision
   after one minute without a node and two minutes without the image, and after
   `KUBEDOJO_SANDBOX_START_TIMEOUT` (default 8m) otherwise.
 - **One replica only.** Sessions are held by the single server Pod; do not scale the Deployment.
+
+
+### Retrying sandbox cleanup
+
+Ending a session persists a cleanup-pending marker before tearing down resources. If lookup, sandbox destruction, host release or persistence fails, the session is not marked destroyed: it remains in the session list with an error and cannot be reused for practice. The manager retries known pending cleanup on startup and periodically, even if idle expiry is disabled. A repeated DELETE requests another attempt; HTTP 202 acknowledges the request, not completion. A destroyed session is no longer returned by the API. A driver failure preserves the host for the next attempt; no cleanup creates a host. Local cleanup uses the persisted session ID and known aliases, not an unrestricted Docker sweep. This does not discover local resources from sessions whose ownership records were already lost before this change.

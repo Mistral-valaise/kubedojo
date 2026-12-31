@@ -2,6 +2,7 @@ package session_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"path/filepath"
 	"sync"
@@ -11,6 +12,7 @@ import (
 	"github.com/Mistral-valaise/kubedojo/content"
 	"github.com/Mistral-valaise/kubedojo/internal/catalog"
 	"github.com/Mistral-valaise/kubedojo/internal/dockerhost"
+	"github.com/Mistral-valaise/kubedojo/internal/sandbox"
 	"github.com/Mistral-valaise/kubedojo/internal/sandbox/sandboxtest"
 	"github.com/Mistral-valaise/kubedojo/internal/session"
 	"github.com/Mistral-valaise/kubedojo/internal/store"
@@ -22,6 +24,8 @@ type pods struct {
 	mu         sync.Mutex
 	exists     map[string]bool
 	acquired   int
+	lookupErr  error
+	releaseErr error
 	released   []string
 	reconciled int
 	live       map[string]bool // what the manager called live in the last Reconcile
@@ -38,12 +42,15 @@ func (p *pods) Acquire(_ context.Context, id string, _ func(string, ...any)) (do
 func (p *pods) Lookup(_ context.Context, id string) (dockerhost.Host, bool, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return dockerhost.Local(), p.exists[id], nil
+	return dockerhost.Local(), p.exists[id], p.lookupErr
 }
 
 func (p *pods) Release(_ context.Context, id string) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if p.releaseErr != nil {
+		return p.releaseErr
+	}
 	delete(p.exists, id)
 	p.released = append(p.released, id)
 	return nil
@@ -242,5 +249,101 @@ func TestExamWithoutItsSandboxIsNotGraded(t *testing.T) {
 	}
 	if exams, _ := st.Exams("cka", ""); len(exams) != 0 {
 		t.Fatalf("an exam without a sandbox was recorded: %+v", exams)
+	}
+}
+
+type cleanupDriver struct {
+	*sandboxtest.Driver
+	err error
+}
+
+func (d *cleanupDriver) Destroy(ctx context.Context, h dockerhost.Host, sid string, envs []sandbox.Env) error {
+	if d.err != nil {
+		return d.err
+	}
+	return d.Driver.Destroy(ctx, h, sid, envs)
+}
+
+func TestDestroyFailureKeepsRetryAnchor(t *testing.T) {
+	for _, step := range []string{"lookup", "driver", "release"} {
+		t.Run(step, func(t *testing.T) {
+			ctx := context.Background()
+			hosts := &pods{exists: map[string]bool{}}
+			initial, drv, st, sid := hosted(t, hosts)
+			initial.Close()
+			cat, err := catalog.Load(content.FS)
+			if err != nil {
+				t.Fatal(err)
+			}
+			d := &cleanupDriver{Driver: drv}
+			failure := errors.New("injected cleanup failure")
+			switch step {
+			case "lookup":
+				hosts.lookupErr = failure
+			case "driver":
+				d.err = failure
+			case "release":
+				hosts.releaseErr = failure
+			}
+			mgr, err := session.NewManager(session.Config{Catalog: cat, Store: st, Driver: d, Hosts: hosts})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer mgr.Close()
+			before := hosts.count()
+			if err := mgr.Destroy(ctx, sid); !errors.Is(err, failure) {
+				t.Fatalf("Destroy = %v, want injected failure", err)
+			}
+			v, err := mgr.View(sid)
+			if err != nil || v.Status != session.StatusError || !v.CleanupPending {
+				t.Fatalf("lost cleanup anchor: %+v, %v", v, err)
+			}
+			if _, err := mgr.Practice("cka", ""); !errors.Is(err, session.ErrConflict) {
+				t.Fatalf("Practice reused pending session: %v", err)
+			}
+			if err := mgr.Prepare(sid, v.Questions[0].ID, true); !errors.Is(err, session.ErrConflict) {
+				t.Fatalf("Prepare = %v, want conflict", err)
+			}
+			raws, err := st.LoadSessions()
+			if err != nil || len(raws) != 1 {
+				t.Fatalf("pending session missing in store: %d, %v", len(raws), err)
+			}
+			var saved session.Session
+			if err := json.Unmarshal(raws[0], &saved); err != nil || !saved.CleanupPending || saved.ID != sid {
+				t.Fatalf("cleanup marker not persisted: %+v, %v", saved, err)
+			}
+			hosts.mu.Lock()
+			kept, released := hosts.exists[sid], len(hosts.released)
+			hosts.mu.Unlock()
+			if !kept || released != 0 {
+				t.Fatalf("host lost before cleanup completed: kept=%v released=%d", kept, released)
+			}
+			// Stop the old manager before changing the faults. Startup retries
+			// the persisted marker even with idle expiry disabled.
+			mgr.Close()
+			hosts.mu.Lock()
+			hosts.lookupErr, hosts.releaseErr = nil, nil
+			hosts.mu.Unlock()
+			d.err = nil
+			next, err := session.NewManager(session.Config{Catalog: cat, Store: st, Driver: d, Hosts: hosts})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer next.Close()
+			for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+				if _, err := next.View(sid); errors.Is(err, session.ErrNotFound) {
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatal("startup never retried cleanup")
+				}
+			}
+			if hosts.count() != before {
+				t.Fatal("cleanup acquired a new host")
+			}
+			if raws, err := st.LoadSessions(); err != nil || len(raws) != 0 {
+				t.Fatalf("cleanup did not persist completion: %d, %v", len(raws), err)
+			}
+		})
 	}
 }
