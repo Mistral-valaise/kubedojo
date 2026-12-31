@@ -163,7 +163,7 @@ warnings into errors; CI uses it.
 | `build` | every push and pull request | unit tests, typecheck, browser tests of the terminal keyboard, `content lint --strict`, `content test` and `content test --exam` for every theory track, `helm lint` |
 | `cross-compile` | every push and pull request | the binary builds for macOS, Linux and Windows |
 | `content` | pull requests and pushes to `main` that change questions, the grader, the session code, the sandbox or the images | `content test --quick` for what the change can break (see below), report uploaded as an artifact |
-| `content-nightly` | every night and on demand | every track: independent shards of `content test --repeat 2` with every question and its variants |
+| `content-nightly` | every night, on demand, and PR changes to proof orchestration | every track: independent shards of `content test --repeat 2` with every question and its variants |
 | `content-exam-nightly` | every night and on demand | every track: one complete `content test --exam` in shared clusters |
 | `content-next` | on demand | the same proof against another Kubernetes version |
 
@@ -206,7 +206,7 @@ The CI jobs have a 90 minute limit (150 for the nightly jobs).
 
 ### Proof sharding
 
-The existing content selection remains authoritative. `.github/proof_shards.py` partitions its exact question IDs into up to four deterministic groups per track, and validates each report against the selected IDs. New questions use a conservative default weight. The timing hints in `.github/proof-timings.json` are seconds measured in the [2026-12-31 nightly run](https://github.com/Mistral-valaise/kubedojo/actions/runs/52885911195); they affect scheduling only, never grading or coverage. Artifacts include the track and shard number. Keep the nightly exam unsharded to detect conflicts across all questions in shared clusters.
+The existing content selection remains authoritative. `.github/proof_shards.py` partitions its exact question IDs into up to four deterministic groups per track, and validates each report against the selected IDs. New questions use a conservative default weight. The timing hints in `.github/proof-timings.json` are seconds measured in the [2026-12-31 nightly run](https://github.com/Mistral-valaise/kubedojo/actions/runs/52885911195); they affect scheduling only, never grading or coverage. Artifacts include the track and shard number. Keep the nightly exam unsharded to detect conflicts across all questions in shared clusters. Pull requests changing `.github/proof_shards.py` or `.github/content-matrix.sh` also run the complete twice-reset proof and full exam, so changes to orchestration itself are verified without requiring a manual dispatch. The ordinary selective PR job still runs unchanged.
 
 CKAD previously spent 76 minutes in its repeat proof and four minutes in the full exam. Four balanced partitions estimate about 19–20 minutes of proof per runner, plus image build, provisioning and queue time. This is a forecast, not a measured improvement. Additional runners repeat setup and may increase total runner minutes; measure wall time and runner minutes over several nightly runs before tuning the target.
 

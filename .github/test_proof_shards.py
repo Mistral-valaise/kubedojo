@@ -1,6 +1,6 @@
 import unittest
 from collections import Counter
-from proof_shards import NIGHTLY_TRACKS, partition, plan, verify_report
+from proof_shards import NIGHTLY_TRACKS, ROOT, partition, plan, verify_report
 
 
 class ProofShardsTest(unittest.TestCase):
@@ -21,6 +21,8 @@ class ProofShardsTest(unittest.TestCase):
         for track in NIGHTLY_TRACKS:
             rows = plan([{"track": track, "questions": ""}])
             ids = [q for row in rows for q in row["questions"].split(",")]
+            expected = [p.parent.name for p in (ROOT / 'content' / track / 'questions').glob('*/question.yaml')]
+            self.assertCountEqual(ids, expected)
             self.assertEqual(len(ids), len(set(ids)))
             selected = ids[:2]
             subset = plan([{"track": track, "questions": ",".join(selected)}])
