@@ -75,6 +75,8 @@ type asstOptions struct {
 	hosted bool
 	fake   *aitest.Fake
 	ping   time.Duration
+	// afterRequest observes completion of the real HTTP handler in tests.
+	afterRequest func(*http.Request)
 }
 
 func newAsst(t *testing.T, o asstOptions) *asst {
@@ -131,7 +133,15 @@ func newAsst(t *testing.T, o asstOptions) *asst {
 	if o.hosted {
 		s.UserHeader = "X-User"
 	}
-	srv := httptest.NewServer(s.Handler())
+	handler := s.Handler()
+	if o.afterRequest != nil {
+		next := handler
+		handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			defer o.afterRequest(r)
+			next.ServeHTTP(w, r)
+		})
+	}
+	srv := httptest.NewServer(handler)
 	t.Cleanup(func() {
 		srv.Close()
 		mgr.Close()
@@ -386,13 +396,23 @@ func TestAssistantStreamPings(t *testing.T) {
 // The learner closes the page: the call to the model is cancelled, what
 // arrived is kept as a partial answer, and the question is free again.
 func TestAssistantClientDisconnectCancelsTheModelCall(t *testing.T) {
-	a := newAsst(t, asstOptions{fake: &aitest.Fake{StallAfter: 3}})
+	finished := make(chan struct{})
+	a := newAsst(t, asstOptions{
+		fake: &aitest.Fake{StallAfter: 3},
+		afterRequest: func(r *http.Request) {
+			if r.Header.Get("X-Test-Wait") == "disconnect" {
+				close(finished)
+			}
+		},
+	})
 	sid := a.session("practice", "quiz")
 	path := a.url + "/api/sessions/" + sid + "/questions/a1/assistant"
 
 	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	req, _ := http.NewRequestWithContext(ctx, "POST", path, strings.NewReader(`{"message":"x"}`))
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Test-Wait", "disconnect")
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -420,15 +440,15 @@ func TestAssistantClientDisconnectCancelsTheModelCall(t *testing.T) {
 	if a.fake.ClientsGone() != 1 {
 		t.Fatal("the request to the model was not cancelled")
 	}
-	// The partial answer is stored and the question is free again.
-	var stored []any
-	for time.Now().Before(deadline) {
-		stored = a.json("GET", "/api/sessions/"+sid+"/questions/a1/assistant", "", 200)["messages"].([]any)
-		if len(stored) == 2 {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
+	// Persisting the partial answer happens before the turn releases its
+	// gate. Wait for the actual handler to return instead of racing that
+	// deferred release (especially under the race detector).
+	select {
+	case <-finished:
+	case <-time.After(3 * time.Second):
+		t.Fatal("cancelled assistant handler did not finish")
 	}
+	stored := a.json("GET", "/api/sessions/"+sid+"/questions/a1/assistant", "", 200)["messages"].([]any)
 	if len(stored) != 2 || stored[1].(map[string]any)["partial"] != true || stored[1].(map[string]any)["content"] == "" {
 		t.Fatalf("stored = %v", stored)
 	}
