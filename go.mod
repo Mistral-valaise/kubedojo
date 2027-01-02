@@ -3,7 +3,7 @@ module github.com/Mistral-valaise/kubedojo
 go 1.26.12
 
 require (
-	github.com/anthropics/anthropic-sdk-go/v2 v2.25.0
+	github.com/anthropics/anthropic-sdk-go/v2 v2.27.0
 	github.com/coder/websocket v1.8.17
 	github.com/moby/moby/client v0.6.4
 	go.opentelemetry.io/contrib/bridges/otelslog v0.21.1
