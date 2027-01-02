@@ -23,3 +23,18 @@ Stop and ask the maintainer before merging any minor, major, mixed/unclassified 
 ## Dependency batching
 
 Version updates use separate semantic patch and minor groups where supported; major or unclassified updates are not grouped with them. A modest limit of three open version-update PRs per ecosystem/directory reduces the chance that one unresolved minor blocks patches, but the limit still applies to all version-update PRs and cannot guarantee a reserved patch slot. Review stalled queues rather than automatically closing PRs. Dependabot security updates have a separate limit; existing cooldowns and security settings are not changed. Review the [GitHub configuration reference](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference).
+
+## Enforce PR CI on the default branch
+
+The existing `ci` workflow runs on every pull request. The **KubeDojo PR merge gate** job waits for build (including `go vet`, race tests, browser tests and chart checks), observability, cross-compilation, and proof planning. Content proof jobs must pass whenever the planner selected work; they may be skipped only when that work is not required. The gate rejects failures, cancellations, unexpected skips, and malformed or missing planning outputs. Existing sampling and nightly full-proof schedules are unchanged.
+
+A successful workflow alone does not enforce merge protection. A repository administrator must activate required status checks in the existing default-branch ruleset in **Settings → Rules → Rulesets**:
+
+1. First merge the gate implementation only after its full PR CI is green. Confirm that the gate appeared as a successful GitHub Actions check on the PR.
+2. Edit the active `protect main` ruleset targeting the default branch. Keep its existing deletion and non-fast-forward restrictions. Enable **Require a pull request before merging** (zero mandatory reviewers for a solo maintainer; existing maintainer approval policy still applies).
+3. Enable **Require status checks to pass** and select the exact check names shown by GitHub Actions: `KubeDojo PR merge gate` and `Conventional Commits`. Use GitHub Actions as their expected source; enable **Require branches to be up to date before merging** and leave bypass access empty. Save with enforcement Active. Do not remove any existing restrictions.
+4. Verify a new or updated PR cannot merge while the gate is pending or failed. Rebase stale dependency PRs only under the approval boundary above. Do not bypass the rules for urgent fixes.
+
+CodeQL, Trivy, hosted integration, Academy, and release-tooling workflows have path-filtered PR triggers. Requiring their raw job names unconditionally can leave unrelated PRs waiting forever. Continue to require every *applicable* check during review; give conditional workflows their own always-reported gates in a separate reviewed change before making those checks mandatory. Do not make nightly-only or release-only jobs required on every PR.
+
+If a newly configured rule blocks an unrelated PR, inspect the exact check name, source, trigger and latest head/base before adjusting it. Do not disable tests or force a merge. See [GitHub ruleset configuration](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository) and [required status check troubleshooting](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks).
