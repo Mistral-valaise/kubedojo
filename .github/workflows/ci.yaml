@@ -306,3 +306,23 @@ jobs:
           name: content-exam-nightly-${{ matrix.track }}
           path: exam-${{ matrix.track }}.json
           if-no-files-found: warn
+
+  # One stable required check for all PRs, including changes with no content
+  # proofs. An expected proof may not be skipped; a failure or cancellation
+  # in any required job must block merging. Nightly and release behavior is
+  # unchanged. See MAINTENANCE.md for repository ruleset configuration.
+  merge-gate:
+    name: KubeDojo PR merge gate
+    if: ${{ always() && github.event_name == 'pull_request' }}
+    needs: [build, observability, cross-compile, changes, content, content-nightly, content-exam-nightly]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - name: Test gate policy
+        run: python3 -m unittest discover -s .github -p test_ci_gate.py -v
+      - name: Require successful applicable jobs
+        env:
+          CI_NEEDS: ${{ toJSON(needs) }}
+        run: python3 .github/ci_gate.py
