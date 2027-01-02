@@ -310,7 +310,7 @@ func TestDestroyFailureKeepsRetryAnchor(t *testing.T) {
 			}
 			var saved session.Session
 			if err := json.Unmarshal(raws[0], &saved); err != nil || !saved.CleanupPending || saved.ID != sid {
-				t.Fatalf("cleanup marker not persisted: %+v, %v", saved, err)
+				t.Fatalf("cleanup marker not persisted: id=%q pending=%t, %v", saved.ID, saved.CleanupPending, err)
 			}
 			hosts.mu.Lock()
 			kept, released := hosts.exists[sid], len(hosts.released)
